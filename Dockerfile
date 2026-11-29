@@ -5,6 +5,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt && pip check
 COPY app.py .
 COPY backend/ ./backend/
+COPY frontend/ ./frontend/
 COPY data/ ./data/
 COPY SOURCE_REVISION ./SOURCE_REVISION
 RUN useradd --create-home --uid 1000 wink && chown -R wink:wink /workspace

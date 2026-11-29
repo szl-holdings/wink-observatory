@@ -61,7 +61,7 @@ jobs:
           if report.is_file():
               r=json.loads(report.read_text())
               fields=("github_main_sha","hf_revision","hf_sdk",
-                      "public_static_http_reachable","deployment_observation",
+                      "public_origin","public_static_http_reachable","public_docker_http_reachable","deployment_observation",
                       "browser_badge","browser_feed_detail",
                       "public_client_boot_verified",
                       "public_itemized_node_count_verified",

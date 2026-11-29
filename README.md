@@ -5,23 +5,21 @@ szl:
   proof_url: https://github.com/szl-holdings/wink-observatory
 ---
 <!-- szl:header v1 -->
-# WINK Observatory
+# SZL WINK Observatory
 
-**A 3D research evidence instrument for the proposed SZL Holdings and Vidal-Gadea Lab evaluation protocol (v1.1, not frozen).**
+SZL’s interactive 3D viewer traces public compute and evaluation records back to their sources. The worm-shaped scene is a map of SZL fleet entries. The [Vidal-Gadea Lab](https://agvg75.github.io/lab/research.html) develops its own Worm Imaging and Kinematics (WINK) system for measuring animals.
 
-Open it: **[WINK Observatory Space](https://huggingface.co/spaces/SZLHOLDINGS/wink-observatory)** ·
-**Release admission (Nov 17):** The [public static HF frontend](https://szlholdings-wink-observatory.static.hf.space/index.html) now has the complete source-verified 3D JavaScript at HF commit `41d90e0` (first owner-approved HTML-only release). However, its **real public browser still falls back to OFFLINE BASELINE**, because the live public dataset grew from 7 to 17 itemized fleet groups and introduced legitimate `not-found` states. The next GitHub candidate dynamically renders all admitted groups and displays true producer freshness; a local real Chromium check confirmed **17 itemized 3D nodes** and `STALE SNAPSHOT` (A9/A10 remain open). This second repair is **not public until a new separately owner-approved, source-bound static-only release**. The Python/Docker backend and live wet-lab model remain separate HOLDs.
-
-Live data: **[wink-observatory-data](https://huggingface.co/datasets/SZLHOLDINGS/wink-observatory-data)** ·
-Lab: **[Vidal-Gadea Lab](https://agvg75.github.io/lab/)**
+[Open the public Space](https://huggingface.co/spaces/SZLHOLDINGS/wink-observatory) ·
+[Public dataset](https://huggingface.co/datasets/SZLHOLDINGS/wink-observatory-data) ·
+[Read the served build declaration](https://szlholdings-wink-observatory.hf.space/api/v1/build-info).
+The November 29 Docker release made the Python API available. This source restores the Three.js entry at `/` and keeps the research dashboard at `/dashboard/`. The build declaration and the public browser witness identify which revision is serving.
 
 ## What it is
 
 Three stations, rendered in WebGL from public repository snapshots (freshness is separate and may be STALE):
 
 1. **The Worm** — estate fleet telemetry as a stylized *C. elegans* (the lab's
-   model organism). Named groups are nodes on the ventral cord, colored by
-   live status. Stylized, not anatomical.
+   model organism). Each node represents an itemized compute group and takes its color from the recorded status. The screen gives the capture time.
 2. **Witness Helix** — the protocol Part D witness-record series. Empty by
    design: the first observation falls at co-signature (D2), and the helix
    says so out loud.
@@ -34,7 +32,7 @@ Three stations, rendered in WebGL from public repository snapshots (freshness is
 
 | Layer | Where | Role |
 |---|---|---|
-| Front-end | frontend/index.html → HF Space (static SDK) | Three.js 3D scene; live fetch, fail-closed CACHED fallback |
+| Front-end | frontend/index.html → FastAPI root | Locally served Three.js, dated public reads and a labeled fallback |
 | Data feed | HF dataset SZLHOLDINGS/wink-observatory-data | Witness records, fleet snapshots, receipts, protocol status |
 | Back-end | backend/ | Stdlib-only validators + SHA3-256 digest-chained witness append |
 | Gate | .github/workflows/validate.yml | Schema + secret-shape gate on every push/PR (fail-closed) |
@@ -43,7 +41,7 @@ Three stations, rendered in WebGL from public repository snapshots (freshness is
 
 | Claim | Status |
 |---|---|
-| Space deployed | YES — static SDK, no server, no secrets client-side |
+| Space deployed | Docker SDK; check the current build declaration and rendered-browser receipt |
 | Witness series (Part D) | NOT STARTED — first observation falls at signature per D2 |
 | v5 held-out receipt | PUBLISHED WITH OPEN FINDINGS — A9 trippability audit open, A10 UNINTERPRETABLE |
 | Neutral-accuracy 0.05 figure | Parsed-option correctness conflates answer and formatting; low-score cause unknown, arms not established independent. Historical diagnosis superseded: [correction](docs/A10_SUPERSESSION_20261117.md) |
@@ -55,7 +53,7 @@ Three stations, rendered in WebGL from public repository snapshots (freshness is
   records in protocol format; evaluated with trippable criteria per A9 before
   any claim is made.
 - **Behavior-analysis model** — vision model for C. elegans locomotion
-  scoring, trained with the lab, published with the same receipt discipline.
+  scoring. Any proposed lab work requires the lab’s agreement on data, scope, rights and evaluation.
 - **Witness automation** — estate pipelines append digest-chained records
   weekly via backend/append_witness.py; the Observatory renders them live.
 
@@ -72,7 +70,7 @@ asserted by this repository. Fleet totals are provider-reported; only
 operator-verified groups are itemized. Trust never 100%.
 
 ---
-<sub>SZL Holdings · Vidal-Gadea Lab · honest by design · fail-closed · license MIT (align to estate Apache-2.0 at owner discretion)</sub>
+The repository’s LICENSE contains MIT terms. The existing Space card declares Apache-2.0. Owners must reconcile that difference before proposing joint redistribution. Third-party code retains its own license.
 
 ## Python full-stack candidate (November 17, 2026)
 
@@ -81,10 +79,7 @@ This repository now includes an all-Python Gradio + FastAPI serving candidate,
 a separate Europe PMC literature feed, evidence-preserving source fallbacks,
 developer JSON GET routes, and explicit GPU/training HOLD gates.
 
-**Deployment is not admitted.** The existing public Hugging Face Space remains a
-static-SDK runtime until an owner-controlled, reviewer-authorized publication
-converts it. A RUNNING page, literature metadata, or provider-reported fleet
-count must not be described as live Vidal-Gadea Lab instrumentation.
+The Docker runtime exposes the public evidence API. Source verification, browser rendering and scientific admission are tracked independently.
 
 The WINK v1.1 protocol is draft and not frozen. Public Part D records are empty;
 the A9/A10 science findings are open. No mutual countersignature, wet-lab
@@ -132,5 +127,4 @@ read laboratory records or start training. See
 [scientific methods and leader baselines](docs/SCIENTIFIC_METHOD.md) for
 references, limitations and release gates.
 
-**Release state:** Python source and tests in GitHub do not imply the
-public Hugging Face Space has migrated away from its existing static SDK.
+**Release evidence.** The release workflow records the deployed source and public HTTP checks. The separate browser witness exercises the actual app origin, including changes in rendered pixels under navigation.

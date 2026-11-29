@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>WINK Observatory — SZL x Vidal-Gadea Lab</title>
+<title>SZL WINK Observatory</title>
 <style>
   html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#04060d;color:#cfe6ff;font-family:'SF Mono',Consolas,monospace}
   #c{position:fixed;inset:0;display:block}
@@ -42,52 +42,193 @@
   #scanline{position:fixed;inset:0;z-index:5;pointer-events:none;background:repeating-linear-gradient(0deg,transparent 0 3px,rgba(120,200,255,.017) 3px 4px)}
   #note{top:96px;left:50%;transform:translateX(-50%);font-size:9px;letter-spacing:2px;color:#5f87b8;text-align:center}
   @media(max-width:1100px){#protoPanel,#batteryPanel{display:none}}
+
+  :root{color-scheme:dark;--paper:#f2f1dc;--ink:#0a1317;--muted:#b0c8c5;--line:rgba(154,205,192,.24);--sea:#85efd2;--amber:#f4ca78}
+  *{box-sizing:border-box}body{background:#060e13;color:var(--paper);font:14px/1.45 "Segoe UI",system-ui,sans-serif}
+  a{color:var(--sea);text-underline-offset:.22em}button,summary{font:inherit}
+  button:focus-visible,a:focus-visible,summary:focus-visible,canvas:focus-visible{outline:3px solid var(--amber);outline-offset:3px}
+  #topbar{align-items:center;padding:17px 26px;background:linear-gradient(#080f13e8,#080f13a8);border-bottom:1px solid var(--line)}
+  #brand{margin:0;color:var(--paper);text-shadow:none;font:600 clamp(22px,2.1vw,32px)/1.1 Georgia,serif;letter-spacing:-.035em}
+  #brand small{font:600 10px/1.3 Consolas,monospace;letter-spacing:.11em;color:var(--sea);margin-top:5px}
+  #feedHead{text-align:right;max-width:45%}#feedTime{display:block;color:var(--muted);font:11px/1.4 Consolas,monospace;overflow-wrap:anywhere;margin-top:2px}
+  .badge{letter-spacing:.09em}.panel{border-radius:6px;background:#0a171bea;border:1px solid var(--line);box-shadow:none}
+  #stationCaption{position:fixed;top:95px;left:26px;z-index:8;max-width:min(385px,36vw);padding:0 12px 7px 0;pointer-events:none}
+  #stationCaption h2{margin:0;background:linear-gradient(105deg,var(--paper),#bbecdb);background-clip:text;color:transparent;font:500 clamp(34px,4.6vw,76px)/1.04 Georgia,serif;letter-spacing:-.055em}
+  #stationCopy{font-size:14px;color:#c1d4d1;max-width:40ch;margin:9px 0 0;text-shadow:0 1px 5px #051115}
+  #evidencePanel{position:fixed;z-index:12;right:26px;top:91px;max-height:calc(100dvh - 180px);width:285px;overflow:auto;scrollbar-width:thin;scrollbar-color:#4a7068 #0d1c20;padding:0}
+  #evidencePanel>summary{position:sticky;top:0;z-index:1;background:#112329;color:var(--paper);padding:13px 16px;cursor:pointer;font-weight:650}
+  #evidenceContent{padding:0 15px 14px}#evidenceContent p{font-size:12px;color:var(--muted)}
+  .readout{margin:0} .readout div{display:flex;gap:12px;align-items:baseline;justify-content:space-between;border-top:1px solid var(--line);padding:6px 0;line-height:1.3}
+  .readout dt{color:var(--muted);font-size:12px}.readout dd{margin:0;font:12px/1.3 Consolas,monospace;color:var(--paper);text-align:right;overflow-wrap:anywhere;max-width:58%}
+  #protoPanel,#batteryPanel,#spark,#links,#legend{display:block;position:static;inset:auto;width:auto;transform:none;text-align:left;box-shadow:none;border:none;border-top:1px solid var(--line);border-radius:0;background:none;margin-top:12px;padding:10px 0 0;color:var(--muted);font-size:12px}
+  #protoPanel summary,#batteryPanel summary,#spark summary{color:var(--paper);cursor:pointer;font-weight:600}
+  #links a{display:inline-block;line-height:1.6}#spark canvas{width:100%;height:auto;max-width:220px}
+  #legend{font:10px/1.9 Consolas,monospace}#note{top:auto;bottom:83px;left:26px;max-width:calc(100% - 340px);transform:none;letter-spacing:.045em;text-align:left;color:#c4dcd6;font:11px/1.5 Consolas,monospace}
+  #navBtns{left:26px;bottom:22px;transform:none;gap:3px;max-width:calc(100vw - 50px);padding:4px;background:#0b1a1ee8;border:1px solid var(--line);border-radius:7px;pointer-events:auto}
+  #navBtns button,#tools button,#tools a{min-height:38px;padding:7px 11px;color:#d6e3df;border:1px solid transparent;border-radius:4px;letter-spacing:0;font:600 12px/1.2 "Segoe UI",system-ui,sans-serif;background:transparent;text-decoration:none;cursor:pointer}
+  #navBtns button.active{background:#a1e3cd;border-color:#a1e3cd;color:#08231d}#navBtns button:hover,#tools a:hover,#tools button:hover{background:#26483f;color:white}
+  #tools{position:fixed;right:26px;bottom:23px;display:flex;gap:5px;align-items:center;z-index:12;background:#0b1a1ee8;border:1px solid var(--line);border-radius:7px;padding:3px}
+  #tools a{display:grid;align-items:center;color:var(--sea)}.graphicError{position:fixed;z-index:11;left:26px;top:44%;width:min(380px,calc(100vw - 54px));color:var(--paper);border-left:3px solid var(--amber);background:#0b171cea;padding:14px}
+  #c{touch-action:none;width:100vw;height:100dvh} .screenreader{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  @media(max-width:820px),(max-height:560px){
+    html,body{height:auto;min-height:100%;overflow:auto}#c{position:relative;width:100%;height:clamp(350px,62svh,540px);margin:0}
+    #topbar{position:relative;padding:10px 14px;align-items:flex-start}#brand{font-size:23px}#brand small{letter-spacing:.04em;font-size:9px}#feedTime{display:none}
+    #stationCaption{position:absolute;top:76px;left:14px;max-width:72vw}#stationCaption h2{font-size:37px}#stationCopy{font-size:12px;max-width:33ch}
+    #scanline{display:none}#navBtns{position:relative;inset:auto;margin:5px 12px;max-width:none;display:grid;grid-template-columns:repeat(4,1fr)}
+    #navBtns button{padding:5px 3px;font-size:11px;min-height:40px}#note{position:static;margin:8px 15px;max-width:none}
+    #tools{position:relative;inset:auto;margin:8px 12px;width:fit-content}#evidencePanel{position:relative;inset:auto;width:auto;margin:12px;max-height:none;overflow:visible}
+    #evidencePanel>summary{position:static}.graphicError{position:absolute;left:14px;top:240px;max-width:calc(100% - 28px)}
+  }
+  @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+
+  [hidden]{display:none!important}
+  #tools button:disabled{color:#81918d;cursor:default}
 </style>
 <script type="importmap">
-{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+{"imports":{"three":"./vendor/three.module.min.js","three/addons/controls/OrbitControls.js":"./vendor/OrbitControls.js"}}
 </script>
 </head>
 <body>
-<canvas id="c"></canvas>
-<div id="scanline"></div>
-<div class="hud" id="topbar">
-  <div id="brand">WINK OBSERVATORY<small>SZL HOLDINGS x VIDAL-GADEA LAB &middot; PUBLIC RESEARCH SNAPSHOT &middot; PROTOCOL v1.1 (NOT FROZEN)</small></div>
-  <div><span class="badge cached" id="feedBadge">BOOT</span><br><span style="font-size:9px;color:#5f87b8" id="feedTime">starting...</span></div>
-</div>
-<div class="hud panel" id="protoPanel">
-  <h3>PROTOCOL v1.1 STATUS</h3>
-  <div id="protoBody">loading...</div>
-</div>
-<div class="hud panel" id="batteryPanel">
-  <h3>V5 HELD-OUT RECEIPT &middot; A9 TRIPPABILITY AUDIT</h3>
-  <div id="batteryBody">loading...</div>
-</div>
-<div class="hud" id="note">DISPLAYED WITH OPEN FINDINGS &middot; STYLIZED &mdash; NOT ANATOMICAL &middot; NOTHING FABRICATED</div>
-<div class="hud" id="spark"><div class="panel">V5 BENCH &middot; EVAL LOSS (TWO CHECKPOINTS ONLY)<canvas id="sparkCv" width="220" height="46"></canvas><span id="sparkNote"></span></div></div>
-<div class="hud" id="navBtns">
-  <button data-v="overview" class="active">OVERVIEW</button>
-  <button data-v="worm">THE WORM</button>
-  <button data-v="helix">WITNESS HELIX</button>
-  <button data-v="battery">RECEIPT BATTERY</button>
-</div>
-<div class="hud" id="legend">
-  <span class="dot" style="background:#00ff9d"></span>RUNNING &nbsp;
-  <span class="dot" style="background:#4da6ff"></span>PARKED/COMPLETE &nbsp;
-  <span class="dot" style="background:#ffb400"></span>DEGRADED &nbsp;
-  <span class="dot" style="background:#ff5d5d"></span>STOPPED &nbsp;
-  <span class="dot" style="background:#9d7bff"></span>A10 UNINTERPRETABLE &nbsp;
-  <span class="dot" style="background:#8b92a5"></span>NOT FOUND
-</div>
-<div class="hud" id="links">
-  <a href="https://huggingface.co/datasets/SZLHOLDINGS/wink-observatory-data" target="_blank">DATA</a> &middot;
-  <a href="https://github.com/szl-holdings/wink-observatory" target="_blank">SOURCE</a> &middot;
-  <a href="https://agvg75.github.io/lab/" target="_blank">VIDAL-GADEA LAB</a><br>
-  HONEST BY DESIGN &middot; TRUST NEVER 100%
-</div>
+<header class="hud" id="topbar">
+  <h1 id="brand">WINK Observatory<small>SZL HOLDINGS · PUBLIC EVIDENCE</small></h1>
+  <div id="feedHead"><span class="badge cached" id="feedBadge">BOOT</span><span id="feedTime">Checking the public snapshot…</span></div>
+</header>
+<canvas id="c" tabindex="0" aria-label="Interactive 3D fleet diagram. Drag to orbit, scroll to zoom, or choose a station using the buttons."><a href="#evidencePanel">Read the source evidence</a></canvas>
+<div id="scanline" aria-hidden="true"></div>
+<section id="stationCaption" aria-live="polite"><h2 id="stationTitle">Observatory overview</h2><p id="stationCopy">Explore the fleet, the witness series and the held-out evaluation. Each station traces back to a public record.</p></section>
+<nav class="hud" id="navBtns" aria-label="3D stations">
+  <button type="button" data-v="overview" class="active" aria-pressed="true">Overview</button>
+  <button type="button" data-v="worm" aria-pressed="false">The worm</button>
+  <button type="button" data-v="helix" aria-pressed="false">Witness helix</button>
+  <button type="button" data-v="battery" aria-pressed="false">Receipt battery</button>
+</nav>
+<div class="hud" id="note">Loading the public fleet snapshot. The worm is a compute diagram.</div>
+<div id="tools"><button type="button" id="motion" aria-pressed="false">Pause motion</button><button type="button" id="reset">Reset view</button><a href="/dashboard/" id="dashboardLink" hidden>Evidence dashboard ↗</a></div>
+<details id="evidencePanel" class="panel" open><summary>Evidence and sources</summary><div id="evidenceContent">
+  <p id="serviceStatus" role="status">Checking this host for the observatory API…</p>
+  <dl id="readout" class="readout"></dl>
+  <p><a id="pinnedData" href="https://huggingface.co/datasets/SZLHOLDINGS/wink-observatory-data">Public dataset</a> · <a href="https://github.com/szl-holdings/wink-observatory">Source code</a></p>
+  <details id="protoPanel"><summary>PROTOCOL v1.1 (NOT FROZEN)</summary><div id="protoBody">Loading the dated protocol…</div></details>
+  <details id="batteryPanel"><summary>Historical held-out receipt · A9 and A10</summary><div id="batteryBody">Loading the archived criteria…</div></details>
+  <details id="spark"><summary>V5 benchmark · two checkpoints</summary><canvas id="sparkCv" width="220" height="46" aria-label="Single run with two evaluation-loss checkpoints"></canvas><span id="sparkNote"></span></details>
+  <details id="links"><summary>Research credit</summary><p>Nicholas Leonard and Andrés G. Vidal-Gadea published an affordable <i>C. elegans</i> tracking system for classroom use (2021). Their paper and example movies show how movement was actually recorded.</p>
+  <a href="https://doi.org/10.17912/micropub.biology.000377">Read the paper</a> · <a href="https://doi.org/10.22002/D1.1909">View the published movies</a><p>SZL built this public compute visualization. Its geometry is illustrative.</p></details>
+  <div id="legend" aria-label="Fleet node colors"><span class="dot" style="background:#00ff9d"></span>Running &nbsp; <span class="dot" style="background:#4da6ff"></span>Parked/complete &nbsp; <span class="dot" style="background:#ffb400"></span>Degraded &nbsp; <span class="dot" style="background:#ff5d5d"></span>Stopped &nbsp; <span class="dot" style="background:#8b92a5"></span>Not found</div>
+</div></details>
+<p class="graphicError" id="graphicError" hidden></p>
+<noscript><p class="graphicError">Enable JavaScript for the 3D view. The public dataset, source code, paper, and movies are available under Evidence and sources.</p></noscript>
 <div id="tooltip"></div>
 <script type="module">
-import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const statusNode = document.getElementById('serviceStatus');
+const stationDetails = {
+  overview: ['Observatory overview', 'Explore the fleet, witness series and held-out evaluation. Each station traces back to a public record.'],
+  worm: ['The fleet worm', 'Each colored node represents one itemized compute group. Drag to orbit or use the arrow keys on the scene. Scroll or press + and − to zoom.'],
+  helix: ['Witness helix', 'The spiral marks the position of the witness series. Its guide rings are illustrative. The record count appears in the evidence panel.'],
+  battery: ['Receipt battery', 'Four archived criteria show where the V5 evaluation could fail. Open the historical receipt for the original findings and the A10 correction.']
+};
+const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
+let motionEnabled = !motionPreference.matches;
+let activeStation = 'overview';
+let moveCamera = null;
+let updateSceneFleet = null;
+let runtime = null;
+const readout = document.getElementById('readout');
+function setMotion(enabled) {
+  motionEnabled = enabled;
+  const button = document.getElementById('motion');
+  button.textContent = enabled ? 'Pause motion' : 'Resume motion';
+  button.setAttribute('aria-pressed', String(!enabled));
+}
+document.getElementById('motion').addEventListener('click', () => setMotion(!motionEnabled));
+motionPreference.addEventListener('change', event => setMotion(!event.matches));
+setMotion(motionEnabled);
+function selectStation(name) {
+  const details = stationDetails[name];
+  if (!details) return;
+  activeStation = name;
+  document.getElementById('stationTitle').textContent = details[0];
+  document.getElementById('stationCopy').textContent = details[1];
+  for (const button of document.querySelectorAll('#navBtns button')) {
+    const selected = button.dataset.v === name;
+    button.classList.toggle('active', selected);
+    button.setAttribute('aria-pressed', String(selected));
+  }
+  if (moveCamera) moveCamera(name);
+}
+for (const button of document.querySelectorAll('#navBtns button')) {
+  button.addEventListener('click', () => selectStation(button.dataset.v));
+}
+document.getElementById('reset').addEventListener('click', () => selectStation('overview'));
+
+const verifiedRevision = value => typeof value === 'string' && /^[a-f0-9]{40}$/.test(value);
+function renderEvidenceSummary(observatory, readiness) {
+  const unknown = 'Unknown';
+  const o = observatory || {}, r = readiness || {};
+  const tag = value => typeof value === 'string' && /^[A-Z_]{2,54}$/.test(value) ? value.replaceAll('_',' ').toLowerCase() : unknown;
+  const integer = value => Number.isSafeInteger(value) && value >= 0 ? String(value) : unknown;
+  const bool = value => typeof value === 'boolean' ? (value ? 'Yes' : 'No') : unknown;
+  const date = value => typeof value === 'string' && /^\d{4}-\d\d-\d\dT/.test(value) && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString().replace('T',' ').replace(/\.\d{3}Z$/,' UTC') : unknown;
+  return [
+    ['Dataset revision', verifiedRevision(o.dataset_revision) ? o.dataset_revision : unknown],
+    ['Producer snapshot', date(o.source_snapshot_at)], ['Producer state', tag(o.producer_telemetry_state)],
+    ['Groups itemized', integer(o.operator_itemized)], ['Witness records', integer(o.witness_records)],
+    ['Lab verification', bool(o.independent_lab_verified)], ['Scientific readiness', bool(r.scientific_ready)],
+    ['Wet-lab instrument', tag(r.wetlab_instrument)]
+  ];
+}
+function showReadout(rows) {
+  readout.replaceChildren();
+  for (const [label,value] of rows) {
+    const item = document.createElement('div'), key = document.createElement('dt'), data = document.createElement('dd');
+    key.textContent = label; data.textContent = value; item.append(key,data); readout.append(item);
+  }
+}
+function displayEvidence() {
+  const link = document.getElementById('pinnedData');
+  if (lastApproved) {
+    link.href = 'https://huggingface.co/datasets/SZLHOLDINGS/wink-observatory-data/tree/' + lastApproved.sourceSha;
+    link.textContent = 'Inspect the scene’s pinned dataset';
+  }
+  if (runtime) {
+    const rows = renderEvidenceSummary(runtime.observatory,runtime.readiness);
+    if (lastApproved && runtime.observatory.dataset_revision !== lastApproved.sourceSha) rows.push(['Scene revision',lastApproved.sourceSha]);
+    showReadout(rows); return;
+  }
+  if (lastApproved) {
+    showReadout([['Scene revision',lastApproved.sourceSha],['Producer snapshot',lastApproved.sourceTimestamp],
+      ['Groups itemized',String(lastApproved.fleet.groups.length)],['Witness records',String(lastApproved.witness.records.length)]]);
+  } else {
+    showReadout([['Dataset readback','Unverified'],['Scientific readiness','Unknown']]);
+  }
+}
+async function readRuntime(path, acceptHold) {
+  const response = await fetch(path, {credentials:'omit',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(7500)});
+  if (!(response.ok || (acceptHold && response.status === 503)) || !(response.headers.get('content-type')||'').includes('application/json')) throw Error('Unavailable');
+  return {body:await response.json(),status:response.status};
+}
+async function checkRuntime() {
+  try {
+    const [observed, health] = await Promise.allSettled([readRuntime('/api/v1/observatory',false),readRuntime('/readyz',true)]);
+    if (observed.status !== 'fulfilled' || observed.value.body?.schema !== 'wink.observatory.public-evidence/v1') throw Error('Unavailable');
+    const readiness = health.status === 'fulfilled' ? health.value : null;
+    runtime = {observatory:observed.value.body, readiness:readiness?.body};
+    statusNode.textContent = readiness ? 'Observatory API reachable. Readiness returned HTTP '+readiness.status+'.' : 'Observatory API reachable. Readiness unavailable.';
+    document.getElementById('dashboardLink').hidden = false;
+  } catch {
+    runtime = null;
+    statusNode.textContent = 'This host’s observatory API is unavailable. Scene records below use the public dataset when verified.';
+    document.getElementById('dashboardLink').hidden = true;
+  }
+  displayEvidence();
+}
+function graphicsFailure(message) {
+  const error = document.getElementById('graphicError');
+  error.textContent = message;
+  error.hidden = false;
+  document.getElementById('motion').disabled = true;
+}
+
 
 var SEED = {
   fleet: { totals: { groups: 92, active: 27, itemized_here: 7 }, groups: [
@@ -114,14 +255,36 @@ var SEED = {
 var DATA = JSON.parse(JSON.stringify(SEED));
 // Public data must be fetched by immutable exact SHA, never mutable resolve/main.
 
+async function startGraphics() {
+const [THREE, {OrbitControls}] = await Promise.all([import('three'),import('three/addons/controls/OrbitControls.js')]);
 var scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0x04060d, 0.016);
 var camera = new THREE.PerspectiveCamera(55, innerWidth/innerHeight, 0.1, 500);
 camera.position.set(0, 10, 30);
+const canvas = document.getElementById('c');
+function resizeScene() {
+  const compact = matchMedia('(max-width:820px), (max-height:560px)').matches;
+  const width = compact ? canvas.clientWidth : innerWidth;
+  const height = compact ? canvas.clientHeight : innerHeight;
+  if (!width || !height) return;
+  camera.aspect = width / height;
+  camera.updateProjectionMatrix();
+  renderer.setSize(width,height,false);
+}
 var renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true });
-renderer.setSize(innerWidth, innerHeight);
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+resizeScene();
+canvas.addEventListener('webglcontextlost', () => graphicsFailure('The graphics context was interrupted. The source records below remain available. Reload to restart 3D.'));
+canvas.addEventListener('keydown', event => {
+  const direction = ['+', '='].includes(event.key) ? 0.85 : event.key === '-' ? 1.18 : 1;
+  if (direction === 1) return;
+  event.preventDefault();
+  const offset = camera.position.clone().sub(controls.target);
+  const distance = Math.max(controls.minDistance, Math.min(controls.maxDistance, offset.length()*direction));
+  camera.position.copy(controls.target).add(offset.setLength(distance)); controls.update();
+});
 var controls = new OrbitControls(camera, renderer.domElement);
+controls.listenToKeyEvents(canvas);
 controls.enableDamping = true; controls.dampingFactor = 0.06;
 controls.maxDistance = 90; controls.minDistance = 4; controls.maxPolarAngle = Math.PI * 0.62;
 
@@ -163,8 +326,20 @@ var wormCurve = null;
   var curve = new THREE.CatmullRomCurve3(pts);
   wormCurve = curve;
   var body = new THREE.Mesh(new THREE.TubeGeometry(curve, 120, 0.9, 16, false),
-    new THREE.MeshStandardMaterial({ color: 0x0a2f6e, emissive: 0x062048, transparent: true, opacity: 0.42, roughness: 0.35, metalness: 0.4 }));
+    new THREE.MeshStandardMaterial({ color: 0x146176, emissive: 0x0c3547, transparent: true, opacity: 0.46, roughness: 0.35, metalness: 0.4 }));
   wormGroup.add(body);
+  // Cross-sectional contours illustrate the tube; only the colored nodes encode data.
+  const sections = 96, frames = curve.computeFrenetFrames(sections, false), points = [];
+  for (let section = 2; section < sections; section += 2) {
+    const t = section / sections, center = curve.getPointAt(t);
+    const radius = 0.91;
+    const point = angle => center.clone().addScaledVector(frames.normals[section],radius*Math.cos(angle))
+      .addScaledVector(frames.binormals[section],radius*Math.sin(angle));
+    for (let edge = 0; edge < 28; edge++) points.push(point(edge*Math.PI/14),point((edge+1)*Math.PI/14));
+  }
+  const contours = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(points),
+    new THREE.LineBasicMaterial({color:0x75f0d1,transparent:true,opacity:0.38,depthWrite:false}));
+  wormGroup.add(contours);
   var cordMat = new THREE.LineBasicMaterial({ color: 0x66ccff, transparent: true, opacity: 0.85 });
   var cord = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), cordMat);
   wormGroup.add(cord);
@@ -239,7 +414,7 @@ var battGroup = new THREE.Group(); battGroup.position.set(-14, 0, -14); scene.ad
   var cs = DATA.heldout.criteria;
   for (var i=0;i<cs.length;i++){
     var c = cs[i]; var x = (i - 1.5) * 4.2;
-    var h = 1.2 + Math.random()*0.2;
+    var h = 1.2; // Equal categorical markers; height encodes no measurement.
     var bar = new THREE.Mesh(new THREE.BoxGeometry(1.15, h, 1.15),
       new THREE.MeshStandardMaterial({ color: c.audit.cls==='red' ? 0xff5d5d : 0xffd23f, emissive: c.audit.cls==='red' ? 0xaa2222 : 0x886611, transparent: true, opacity: 0.85 }));
     bar.position.set(x, h/2, 0); battGroup.add(bar);
@@ -268,20 +443,22 @@ var VIEWS = {
 var tween = null;
 function flyTo(name){
   var v = VIEWS[name]; if (!v) return;
+  if (!motionEnabled) {
+    tween = null; camera.position.fromArray(v.pos); controls.target.fromArray(v.tgt); controls.update(); return;
+  }
   tween = { t: 0, p0: camera.position.clone(), t0: controls.target.clone(),
     p1: new THREE.Vector3().fromArray(v.pos), t1: new THREE.Vector3().fromArray(v.tgt) };
 }
-document.querySelectorAll('#navBtns button').forEach(function(b){
-  b.addEventListener('click', function(){
-    document.querySelectorAll('#navBtns button').forEach(function(x){ x.classList.remove('active'); });
-    b.classList.add('active'); flyTo(b.dataset.v);
-  });
-});
+moveCamera = flyTo;
+updateSceneFleet = f => syncWormNodes(f.groups);
+flyTo(activeStation);
 
 var ray = new THREE.Raycaster(); ray.params.Points.threshold = 0.3;
 var mouse = new THREE.Vector2(); var tip = document.getElementById('tooltip');
-addEventListener('pointermove', function(e){
-  mouse.x = (e.clientX/innerWidth)*2-1; mouse.y = -(e.clientY/innerHeight)*2+1;
+canvas.addEventListener('pointerleave', () => { tip.style.display = 'none'; document.body.style.cursor = 'default'; });
+canvas.addEventListener('pointermove', function(e){
+  const bounds = canvas.getBoundingClientRect();
+  mouse.x = ((e.clientX-bounds.left)/bounds.width)*2-1; mouse.y = -((e.clientY-bounds.top)/bounds.height)*2+1;
   ray.setFromCamera(mouse, camera);
   var hits = ray.intersectObjects(nodeMeshes, false);
   if (hits.length){
@@ -291,6 +468,28 @@ addEventListener('pointermove', function(e){
     document.body.style.cursor = 'pointer';
   } else { tip.style.display = 'none'; document.body.style.cursor = 'default'; }
 });
+
+function renderFrame(t){
+  requestAnimationFrame(renderFrame);
+  if (tween) {
+    tween.t = Math.min(1, tween.t + 0.035);
+    var x = tween.t * tween.t * (3 - 2 * tween.t);
+    camera.position.lerpVectors(tween.p0, tween.p1, x);
+    controls.target.lerpVectors(tween.t0, tween.t1, x);
+    if (tween.t >= 1) tween = null;
+  }
+  if (motionEnabled) {
+    wormGroup.rotation.y = Math.sin(t * 0.00035) * 0.12;
+    wormGroup.userData.ring.rotation.z = t * 0.00023;
+    helixGroup.rotation.y = Math.sin(t * 0.00018) * 0.14;
+  }
+  controls.update();
+  renderer.render(scene, camera);
+}
+window.addEventListener('resize', resizeScene);
+camera.lookAt(controls.target);
+requestAnimationFrame(renderFrame);
+}
 
 function chipHtml(cls, txt){ return '<span class="chip ' + cls + '">' + txt + '</span>'; }
 function renderProto(){
@@ -332,12 +531,13 @@ function renderSpark(){
   }
   x.fillStyle = '#7fa8d8'; x.font = '9px monospace';
   x.fillText(pts[0].eval_loss.toFixed(3), 6, 44); x.fillText(pts[pts.length-1].eval_loss.toFixed(3), 196, 44);
-  document.getElementById('sparkNote').textContent = '1.259 \u2192 0.993 (\u221221%) \u00b7 single run \u00b7 no variance reported';
+  document.getElementById('sparkNote').textContent = pts[0].eval_loss.toFixed(3) + ' → ' + pts[pts.length-1].eval_loss.toFixed(3) + ' · one run · no variance reported';
 }
 function applyLive(){
+  displayEvidence();
   renderProto(); renderBattery(); renderSpark();
   var f = DATA.fleet;
-  if (f && Array.isArray(f.groups)) syncWormNodes(f.groups);
+  if (f && Array.isArray(f.groups) && updateSceneFleet) updateSceneFleet(f);
   var note = document.getElementById('note');
   var witnesses = (DATA.witness && Array.isArray(DATA.witness.records)) ?
       DATA.witness.records.length : null;
@@ -538,37 +738,19 @@ async function refreshPublic(){
       DATA = JSON.parse(JSON.stringify(SEED));
       applyLive();
       reportFeed('OFFLINE BASELINE',
-                 'Illustrative source-controlled data only · '+reason+' · no current provider readback', 'error');
+                 'Historical source-controlled example only · '+reason+' · no current provider readback', 'error');
     }
   }
 }
-function renderFrame(t){
-  requestAnimationFrame(renderFrame);
-  if (tween) {
-    tween.t = Math.min(1, tween.t + 0.035);
-    var x = tween.t * tween.t * (3 - 2 * tween.t);
-    camera.position.lerpVectors(tween.p0, tween.p1, x);
-    controls.target.lerpVectors(tween.t0, tween.t1, x);
-    if (tween.t >= 1) tween = null;
-  }
-  if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    wormGroup.rotation.y = Math.sin(t * 0.00035) * 0.12;
-    wormGroup.userData.ring.rotation.z = t * 0.00023;
-    helixGroup.rotation.y = Math.sin(t * 0.00018) * 0.14;
-  }
-  controls.update();
-  renderer.render(scene, camera);
-}
-window.addEventListener('resize', function(){
-  camera.aspect = innerWidth / innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight);
-});
 applyLive();
 reportFeed('VERIFYING', 'Checking immutable public dataset source · no experiment stream', 'stale');
-requestAnimationFrame(renderFrame);
+checkRuntime();
 refreshPublic();
 setInterval(refreshPublic, 5 * 60 * 1000);
+setInterval(checkRuntime, 5 * 60 * 1000);
+startGraphics().catch(() => {
+  graphicsFailure('The 3D viewer could not start. The source records, archived criteria and public research links remain available below.');
+});
 </script>
 </body>
 </html>

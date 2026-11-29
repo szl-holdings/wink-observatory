@@ -50,10 +50,17 @@ jobs:
           assert len(worm_figure([{"name":"test","status":"parked"}]).data) == 2
           with patch("backend.api.snapshot", return_value=live_data.mirror()):
               client=TestClient(app)
-              # This exercises the actual mounted Gradio HTML route, not only API imports.
+              # Exercise the primary viewer, mounted dashboard and historical clients.
               root = client.get("/", follow_redirects=False)
               assert root.status_code == 200, "Python UI root must be directly GET reachable"
               assert "text/html" in root.headers.get("content-type", "")
+              from pathlib import Path
+              assert root.content == Path("frontend/index.html").read_bytes()
+              assert client.get("/index.html").content == root.content
+              for name in ("three.module.min.js", "OrbitControls.js"):
+                  assert client.get("/vendor/" + name).content == (Path("frontend/vendor") / name).read_bytes()
+              assert client.get("/dashboard/").status_code == 200
+              assert client.get("/config").json()["version"] == client.get("/dashboard/config").json()["version"]
               assert client.get("/healthz").status_code == 200
               r=client.get("/readyz")
               assert r.status_code == 503 and not r.json()["scientific_ready"]
@@ -152,6 +159,10 @@ jobs:
           set -euo pipefail
           python -I -B scripts/wink_python_bundle.py build --source-sha "$GITHUB_SHA" --out dist/hf-space
           docker build --pull --tag "wink-python-ci:$GITHUB_SHA" dist/hf-space
+      - name: Install the pinned browser for the packaged viewer
+        run: |
+          python -m pip install --disable-pip-version-check playwright==1.64.0
+          python -m playwright install --with-deps chromium
       - name: Verify anonymous Python UI/ASGI transport and declared SHA
         shell: bash
         run: |
@@ -198,3 +209,12 @@ jobs:
           PY
           uid="$(docker exec "$id" id -u)"
           test "$uid" = 1000
+          python -B scripts/wink_browser_smoke.py --target container | tee "$RUNNER_TEMP/wink-container-render.json"
+      - name: Preserve the packaged viewer browser receipt
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: wink-packaged-viewer-${{ github.run_id }}
+          path: ${{ runner.temp }}/wink-container-render.json
+          if-no-files-found: warn
+          retention-days: 14

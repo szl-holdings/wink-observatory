@@ -1,19 +1,8 @@
 cff-version: 1.2.0
-message: 
-"
-If you use this software, please cite it as below.
-"
+message: "Please cite the SZL evidence viewer as follows."
 authors:
   - family-names: Lutar
     given-names: Stephen
-title: 
-"
-Wink Observatory
-"
+title: "SZL WINK Observatory"
 type: software
-license: Apache-2.0
-repository-code: 
-"
-https://github.com/szl-holdings/
-wink-observatory
-"
+repository-code: "https://github.com/szl-holdings/wink-observatory"

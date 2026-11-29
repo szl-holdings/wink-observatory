@@ -21,6 +21,9 @@ from hashlib import sha256
 
 LOCAL = "http://127.0.0.1:18760/frontend/index.html"
 PUBLIC = "https://szlholdings-wink-observatory.static.hf.space/index.html"
+TARGETS = {"local": LOCAL, "public": PUBLIC,
+           "container": "http://127.0.0.1:17860/",
+           "docker": "https://szlholdings-wink-observatory.hf.space/"}
 SOURCE_STATES = {"STALE SNAPSHOT", "PUBLIC SNAPSHOT"}
 NO_DATA_STATES = {"CACHED SNAPSHOT", "OFFLINE BASELINE"}
 
@@ -35,7 +38,7 @@ def node_count_admission(target: str, count: object) -> tuple[bool, bool]:
     A present but invalid count is never mistaken for legacy absence.
     Returns (node_count_gate, count_was_verified).
     """
-    if target not in {"local", "public"}:
+    if target not in TARGETS:
         raise ValueError("UNAPPROVED_BROWSER_TARGET")
     if type(count) is int and 1 <= count <= 256:
         return True, True
@@ -68,7 +71,7 @@ def observe(target: str) -> dict:
     from playwright.sync_api import TimeoutError as PlaywrightTimeout
     from playwright.sync_api import sync_playwright
 
-    url = LOCAL if target == "local" else PUBLIC
+    url = TARGETS[target]
     with sync_playwright() as provider:
         browser = provider.chromium.launch(headless=True, args=BROWSER_ARGS)
         try:
@@ -195,7 +198,7 @@ def observe(target: str) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--target", choices=("local", "public"), required=True)
+    parser.add_argument("--target", choices=tuple(TARGETS), required=True)
     args = parser.parse_args()
     try:
         result = observe(args.target)

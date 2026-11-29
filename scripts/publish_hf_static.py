@@ -137,6 +137,8 @@ def main() -> int:
     require(bool(token), "PUBLISHER_CREDENTIAL_UNAVAILABLE")
     read_main_lease(main_sha)
     exact = read_source_bytes(main_sha)
+    # This historical publisher is authorized to write one HTML file only.
+    require(b"./vendor/" not in exact, "VIEWER_REQUIRES_MULTIFILE_DOCKER_PUBLISHER")
     verify_previous_ancestor(previous_source, main_sha)
     predecessor_blob = prior_git_blob(previous_source)
     require(15000 < len(predecessor_blob) < 120000,

@@ -116,8 +116,8 @@ def sequencing():
 
 def build_ui():
     with gr.Blocks(title="WINK Observatory | SZL Holdings",css=CSS) as ui:
-        gr.HTML('<div class="hero"><h1>WINK / WET-LAB OBSERVATORY</h1>'+
-                '<p>Live public evidence · Python-first science infrastructure · Computation with receipts</p>'+
+        gr.HTML('<div class="hero"><h1>SZL WINK Observatory</h1>'+
+                '<p><a href="/">Return to the interactive 3D observatory</a> · Public research evidence</p>'+
                 '<strong>DRAFT PROTOCOL · NO DIRECT LAB INSTRUMENT STREAM · SCIENTIFIC ADMISSION ON HOLD</strong></div>')
         with gr.Tab("Live observatory"):
             banner=gr.Markdown()

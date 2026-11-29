@@ -62,6 +62,8 @@ class PythonBundleTests(unittest.TestCase):
         data = wb.bundle(self.source, self.source_sha)
         self.assertEqual(data["backend/api.py"], b"backend/api.py\n")
         self.assertNotIn("backend/untracked.pyc", data)
+        self.assertEqual(data["frontend/index.html"], b"prior\n")
+        self.assertIn("frontend/vendor/OrbitControls.js", data)
         self.assertEqual(data["README.md"], b"python card\n")
         self.assertEqual(data["SOURCE_REVISION"], (self.source_sha + "\n").encode())
         out = self.root / "dist" / "hf-space"

@@ -19,24 +19,25 @@ datasets:
 pinned: true
 ---
 
-# WINK Observatory — Python research evidence
+# SZL WINK Observatory
 
-This deployment candidate serves the *public* WINK data repository and Europe
-PMC literature metadata with explicit source revisions, A9/A10 open scientific
-findings, a 3D stylized fleet dashboard, a read-only developer API and an
-HPC-training HOLD boundary. It does **not** read real wet-lab instruments or
-declare a protocol freeze, biological model quality, lab countersignature or
-a running supercomputer training job.
+Explore SZL’s public evidence in an interactive Three.js scene. Each fleet node
+represents an itemized compute group in a revision-pinned dataset. The worm shape
+is a schematic. The readout gives the producer’s capture time and distinguishes
+an archived snapshot from current telemetry.
 
-Source: https://github.com/szl-holdings/wink-observatory
-Data: https://huggingface.co/datasets/SZLHOLDINGS/wink-observatory-data
-Lab: https://agvg75.github.io/lab/
-Readiness: /readyz (HTTP 503 if public source is unavailable)
-Methods: /docs
+The [dashboard](https://szlholdings-wink-observatory.hf.space/dashboard/) retains
+the Python research tools, public literature catalogue and acceptance checks.
+The [API](https://szlholdings-wink-observatory.hf.space/docs) exposes public
+read-only evidence. The [readiness endpoint](https://szlholdings-wink-observatory.hf.space/readyz)
+returns 503 when the public data cannot be verified or producer telemetry is stale.
 
-The deployed public Space already declares Apache-2.0; preserve that public
-card identity until the source owner separately resolves source/HF licensing.
+The Vidal-Gadea Lab at Illinois State University develops **Worm Imaging and
+Kinematics (WINK)**. Its [research](https://agvg75.github.io/lab/research.html)
+and [resources](https://agvg75.github.io/lab/resources.html) describe that work.
+SZL operates this separate public evidence viewer. It displays no lab recordings.
 
-Publication must be via the single source-owned, revision-gated manual workflow.
-This candidate may require an HF org plan change for Docker SDK; the existing
-static Space is preserved until owner review and explicit deployment admission.
+[Source](https://github.com/szl-holdings/wink-observatory) ·
+[Public dataset](https://huggingface.co/datasets/SZLHOLDINGS/wink-observatory-data).
+
+The Space metadata retains its prior Apache-2.0 declaration. The GitHub source LICENSE contains MIT terms. The two declarations await owner reconciliation. The bundled Three.js distribution includes its MIT notice.

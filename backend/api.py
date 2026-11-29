@@ -5,7 +5,9 @@ import os
 from pathlib import Path
 import re
 from fastapi import FastAPI
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.routing import Mount
 import gradio as gr
 
 from backend.live_data import fresh, research, snapshot, summary
@@ -90,4 +92,16 @@ def build_info():
             "deployed_hf_revision":None,"independent_runtime_verified":False,
             "signature_verified":False,"gpu_training_started":False}
 
-app=gr.mount_gradio_app(api,build_ui(),path="/")
+FRONTEND = Path(__file__).resolve().parents[1] / "frontend"
+
+@api.get("/", include_in_schema=False)
+@api.get("/index.html", include_in_schema=False)
+def observatory_viewer():
+    return FileResponse(FRONTEND / "index.html", media_type="text/html")
+
+api.mount("/vendor", StaticFiles(directory=FRONTEND / "vendor"), name="viewer_assets")
+app = gr.mount_gradio_app(api, build_ui(), path="/dashboard")
+# Old clients still request /config, /assets and /gradio_api. Expose the same
+# application as the last route, after the viewer and read-only FastAPI routes.
+dashboard = next(r for r in app.routes if isinstance(r, Mount) and r.path == "/dashboard")
+app.mount("/", dashboard.app, name="legacy_gradio")

@@ -115,6 +115,11 @@ class StaticPublisherTests(unittest.TestCase):
         self.assertNotIn("hardware", api.call)
         self.assertNotIn("README.md", str(api.call))
 
+    def test_single_file_writer_rejects_viewer_requiring_local_modules(self):
+        with self.assertRaisesRegex(self.module.AdmissionHold, "MULTIFILE_DOCKER"):
+            self.run_approved(source=FILE + b'./vendor/three.module.min.js')
+        self.assertEqual(FakeHub.instances, [])
+
     def test_no_input_may_fake_a_maintenance_window_or_sdk_approval(self):
         cases = (
             {"APPROVED_WINDOW": "false"},
