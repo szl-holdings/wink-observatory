@@ -92,7 +92,7 @@ jobs:
           SOURCE_SHA: ${{ inputs.expected_main_sha }}
         run: |
           set -euo pipefail
-          expected="$(python -c 'import json;print(json.load(open("docs/rollback/wink-nginx-69035937.json"))["hub_commit"])')"
+          expected="$(python -c 'import json;print(json.load(open("docs/rollback/wink-nginx-daa2bce5.json"))["hub_commit"])')"
           test "$HF_SHA" = "$expected"
           remote="https://huggingface.co/spaces/SZLHOLDINGS/wink-observatory"
           test "$(git ls-remote "$remote" refs/heads/main | cut -f1)" = "$HF_SHA"

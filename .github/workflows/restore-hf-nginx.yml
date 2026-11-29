@@ -69,14 +69,14 @@ jobs:
           [[ "$result" =~ ^[0-9a-f]{40}$ ]]
           test "$(git ls-remote "$HUB_URL" refs/heads/main | cut -f1)" = "$result"
           git -C "$hub" fetch --depth=2 "$HUB_URL" "$result"
-          expected_tree="$(python -c 'import json;print(json.load(open("docs/rollback/wink-nginx-69035937.json"))["git_tree"])')"
+          expected_tree="$(python -c 'import json;print(json.load(open("docs/rollback/wink-nginx-daa2bce5.json"))["git_tree"])')"
           test "$(git -C "$hub" rev-parse "$result^{tree}")" = "$expected_tree"
           test "$(git -C "$hub" show -s --format=%P "$result")" = "$POST"
           echo "Verified complete restored source tree $expected_tree at $result"
       - name: Verify the previous public homepage bytes on the Docker origin
         run: |
           set -euo pipefail
-          digest="$(python -c 'import json;print(json.load(open("docs/rollback/wink-nginx-69035937.json"))["files"]["index.html"]["sha256"])')"
+          digest="$(python -c 'import json;print(json.load(open("docs/rollback/wink-nginx-daa2bce5.json"))["files"]["index.html"]["sha256"])')"
           for attempt in $(seq 1 35); do
             if curl --silent --show-error --fail --max-time 10 --output "$RUNNER_TEMP/home" https://szlholdings-wink-observatory.hf.space/ &&
               test "$(sha256sum "$RUNNER_TEMP/home" | cut -d' ' -f1)" = "$digest"; then exit 0; fi

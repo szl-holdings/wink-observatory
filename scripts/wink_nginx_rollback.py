@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile
 
-BASELINE = Path(__file__).resolve().parents[1] / "docs/rollback/wink-nginx-69035937.json"
+BASELINE = Path(__file__).resolve().parents[1] / "docs/rollback/wink-nginx-daa2bce5.json"
 
 def git(repo: Path, *args: str) -> bytes:
     return subprocess.run(["git", "-C", str(repo), *args], capture_output=True,

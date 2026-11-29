@@ -1,5 +1,14 @@
 # Rehearse the November 29 WINK nginx source rollback
 
+The current rollback baseline is `daa2bce51d03e28a690ba73282e19fcb6ef82fd3`.
+Hub card PR 1 corrected the protocol and A10 explanations. The README was the only changed
+file. The 15 files in the new tree total 60,853 bytes. Capture and restore select
+the manifest at `docs/rollback/wink-nginx-daa2bce5.json`. The prior manifest remains
+under its original revision. Both retain the same index and Dockerfile fingerprints.
+The running image digest remains unknown.
+
+### Historical November 29 baseline
+
 The public Space used commit `69035937baea0c74d48797d88ed2d0e0ccca8296`.
 Its git tree `1953e158e0a2476d7fe3c44616c7234c5b62778d` holds 15 ordinary
 files totalling 60,647 bytes. Its `index.html` matches the GitHub
