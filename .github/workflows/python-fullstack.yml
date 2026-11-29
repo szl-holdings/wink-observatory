@@ -57,6 +57,16 @@ jobs:
               assert client.get("/healthz").status_code == 200
               r=client.get("/readyz")
               assert r.status_code == 503 and not r.json()["scientific_ready"]
+              assert r.json()["public_dataset"] == "UNAVAILABLE"
+              public = {**live_data.mirror(), "source_state": "PUBLIC_DATASET_READBACK",
+                        "dataset_revision": "a" * 40}
+              with patch("backend.api.snapshot", return_value=public):
+                  for state, expected in (("FRESH", 200), ("STALE", 503)):
+                      with patch("backend.api.summary", return_value={"producer_telemetry_state": state}):
+                          ready = client.get("/readyz")
+                          assert ready.status_code == expected
+                          assert ready.json()["public_dataset"] == "READABLE"
+                          assert ready.json()["producer_telemetry_state"] == state
               r=client.get("/api/v1/observatory")
               assert r.status_code == 200 and not r.json()["signature_verified"]
               assert client.get("/api/v1/training").json()["decision"] == "HOLD"
@@ -140,10 +150,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p dist/hf-space
-          cp -a backend data app.py Dockerfile requirements.txt dist/hf-space/
-          cp deploy/hf/README.md dist/hf-space/README.md
-          printf '%s\n' "$GITHUB_SHA" > dist/hf-space/SOURCE_REVISION
+          python -I -B scripts/wink_python_bundle.py build --source-sha "$GITHUB_SHA" --out dist/hf-space
           docker build --pull --tag "wink-python-ci:$GITHUB_SHA" dist/hf-space
       - name: Verify anonymous Python UI/ASGI transport and declared SHA
         shell: bash
