@@ -1,0 +1,2 @@
+{"v": "wr-0.1", "seq": 1, "id": "fixture-0001", "kind": "fixture", "alg": "sha256-file", "digest": "934b557aedfb3ed8b909c10b1aebdef33a97df901c5366b4b479a9e2300d9fea", "bytes": 52, "t": "2026-11-29T23:59:59Z", "prev": null, "by": "SZL"}
+{"v": "wr-0.1", "seq": 2, "id": "fixture-0002", "kind": "fixture", "alg": "sha256-file", "digest": "f33e7ce7f10961abaab12d815247f608cac95f844d20bdcf39adc74fc252893f", "bytes": 52, "t": "2026-11-29T12:05:00Z", "prev": "934b557aedfb3ed8b909c10b1aebdef33a97df901c5366b4b479a9e2300d9fea", "by": "SZL"}
