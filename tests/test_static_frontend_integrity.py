@@ -39,7 +39,7 @@ class StaticFrontendIntegrityTests(unittest.TestCase):
             self.skipTest("Node.js not installed; HTML structural checks still apply")
         result = subprocess.run(
             [node, "--check", "--input-type=module"],
-            input=self.module, text=True,
+            input=self.module, text=True, encoding="utf-8",
             capture_output=True, timeout=15, check=False,
         )
         self.assertEqual(result.returncode, 0, result.stderr[:1400])

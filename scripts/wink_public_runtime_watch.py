@@ -25,6 +25,9 @@ SPACE = "SZLHOLDINGS/wink-observatory"
 STATIC_URL = "https://szlholdings-wink-observatory.static.hf.space/index.html"
 
 
+DOCKER_URL = "https://szlholdings-wink-observatory.hf.space/"
+
+
 def _load(name: str, fn: str):
     return run_path(str(ROOT / name), run_name="_public_monitor")[fn]
 
@@ -46,7 +49,9 @@ def classify(browser: Any, transport: Any) -> dict:
     metadata = (isinstance(main, str) and re.fullmatch(r"[0-9a-f]{40}", main)
                 and isinstance(hf_sha, str) and re.fullmatch(r"[0-9a-f]{40}", hf_sha)
                 and sdk in ("static", "docker"))
-    same_origin = browser.get("url") == STATIC_URL
+    expected_url = DOCKER_URL if sdk == "docker" else STATIC_URL
+    same_origin = browser.get("url") == expected_url
+    docker_http = transport.get("docker_root_http_200") is True
     first_draws = browser.get("webgl_draw_calls_before")
     later_draws = browser.get("webgl_draw_calls_after")
     pixel_proof = (type(first_draws) is int and first_draws >= 100 and
@@ -72,9 +77,12 @@ def classify(browser: Any, transport: Any) -> dict:
     }
     if not metadata or reported_browser_state not in recognized_browser_states:
         status = "INCOMPLETE_PUBLIC_OBSERVATION"
-    elif sdk != "static":
-        # A future Docker migration needs a separate canonical-runtime test.
-        status = "STATIC_CLIENT_NOT_APPLICABLE_TO_CURRENT_SDK"
+    elif sdk == "docker":
+        docker_browser = (good_browser and browser.get("itemized_node_count_verified") is True
+                          and type(browser.get("itemized_worm_nodes")) is int
+                          and 1 <= browser["itemized_worm_nodes"] <= 256)
+        status = ("PUBLIC_DOCKER_CLIENT_BOOT_OBSERVED" if docker_http and docker_browser
+                  else "PUBLIC_DOCKER_CLIENT_BOOT_HOLD")
     elif not static_http:
         status = "STATIC_HTTP_UNAVAILABLE"
     elif good_browser:
@@ -90,7 +98,8 @@ def classify(browser: Any, transport: Any) -> dict:
         "hf_repo": SPACE,
         "hf_revision": hf_sha,
         "hf_sdk": sdk,
-        "public_origin": STATIC_URL,
+        "public_origin": expected_url,
+        "public_docker_http_reachable": docker_http,
         "public_static_http_reachable": bool(static_http),
         "browser_observation_state": browser.get("state", "UNAVAILABLE"),
         "browser_failure_type": browser.get("reason_type"),
@@ -104,7 +113,7 @@ def classify(browser: Any, transport: Any) -> dict:
         "public_itemized_node_count_verified": browser.get("itemized_node_count_verified") is True,
         "public_itemized_node_count_state": browser.get("itemized_node_count_state", "UNAVAILABLE"),
         "browser_js_exceptions": browser.get("js_exceptions"),
-        "public_client_boot_verified": bool(status == "PUBLIC_STATIC_CLIENT_BOOT_OBSERVED"),
+        "public_client_boot_verified": status in {"PUBLIC_STATIC_CLIENT_BOOT_OBSERVED", "PUBLIC_DOCKER_CLIENT_BOOT_OBSERVED"},
         "deployment_observation": status,
         "source_byte_parity_independently_verified": False,
         "verified_owner_release_approval": False,
@@ -123,7 +132,8 @@ def observe() -> dict:
     # frontend based on HTTP metadata alone.
     transport = _load("wink_release_probe.py", "observe")()
     try:
-        browser = _load("wink_browser_smoke.py", "observe")("public")
+        target = "docker" if transport.get("hf_sdk") == "docker" else "public"
+        browser = _load("wink_browser_smoke.py", "observe")(target)
     except Exception as exc:
         # Playwright has its own Error/TimeoutError hierarchy. Keep the
         # already-read transport evidence and a bounded, non-sensitive

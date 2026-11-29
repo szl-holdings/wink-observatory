@@ -137,8 +137,18 @@ class PublicRuntimeMonitorTests(unittest.TestCase):
     def test_future_docker_migration_does_not_inherit_static_state(self):
         record = w.classify(browser(True), transport(sdk="docker"))
         self.assertEqual(record["deployment_observation"],
-                         "STATIC_CLIENT_NOT_APPLICABLE_TO_CURRENT_SDK")
+                         "PUBLIC_DOCKER_CLIENT_BOOT_HOLD")
         self.assertFalse(record["public_client_boot_verified"])
+
+    def test_docker_draws_require_its_own_origin_http_and_count(self):
+        data = {**browser(True), "url": w.DOCKER_URL,
+                "itemized_worm_nodes": 7, "itemized_node_count_verified": True}
+        net = {**transport(sdk="docker", reachable=False), "docker_root_http_200": True}
+        self.assertEqual(w.classify(data, net)["deployment_observation"],
+                         "PUBLIC_DOCKER_CLIENT_BOOT_OBSERVED")
+        self.assertFalse(w.classify(data, {**net, "docker_root_http_200": False})["public_client_boot_verified"])
+        self.assertFalse(w.classify({**data, "itemized_worm_nodes": None}, net)["public_client_boot_verified"])
+        self.assertEqual(w.classify(data, net)["release_admission"], "HOLD")
 
     def test_wrong_browser_origin_or_self_reported_release_pass_is_denied(self):
         for field,value in (("url", "https://evil.example/"),

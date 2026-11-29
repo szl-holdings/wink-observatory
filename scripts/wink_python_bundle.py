@@ -16,10 +16,12 @@ from zipfile import ZipFile
 nginx = run_path(str(Path(__file__).with_name("wink_nginx_rollback.py").resolve()))
 git = nginx["git"]
 BASELINE = nginx["BASELINE"]
-PACKAGE_PATHS = ("backend", "data", "app.py", "Dockerfile", "requirements.txt",
+PACKAGE_PATHS = ("backend", "data", "frontend", "app.py", "Dockerfile", "requirements.txt",
                  "deploy/hf/README.md")
 REQUIRED = {"backend/api.py", "data/protocol/status.json", "app.py", "Dockerfile",
-            "requirements.txt", "README.md"}
+            "requirements.txt", "README.md", "frontend/index.html",
+            "frontend/vendor/three.module.min.js", "frontend/vendor/OrbitControls.js",
+            "frontend/vendor/LICENSE.three"}
 MAX_FILES = 256
 MAX_BLOB = 8 * 1024 * 1024
 MAX_TOTAL = 32 * 1024 * 1024

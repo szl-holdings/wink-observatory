@@ -2,6 +2,16 @@ name: WINK HF Python publisher (owner manual only)
 on:
   workflow_dispatch:
     inputs:
+      python_action:
+        description: "Use update for an already-running Python Space or restore its immediate prior Python source"
+        required: false
+        type: choice
+        default: historic-migration
+        options: [historic-migration, update, restore]
+      restore_to_hf_sha:
+        description: "Restore only: exact reviewed prior Python Hub parent SHA"
+        required: false
+        type: string
       expected_main_sha:
         description: "Exact protected main SHA; must equal workflow checkout"
         required: true
@@ -75,7 +85,7 @@ jobs:
       - name: Install the publisher client (no application dependencies)
         run: python -m pip install --disable-pip-version-check huggingface_hub==2.4.0
       - name: Verify full immutable public static rollback source before any provider write
-        if: inputs.nginx_source_rollback_approved != true
+        if: inputs.python_action != 'update' && inputs.python_action != 'restore' && inputs.nginx_source_rollback_approved != true
         env:
           SOURCE_SHA: ${{ inputs.expected_main_sha }}
           HF_SHA: ${{ inputs.expected_hf_sha }}
@@ -86,7 +96,7 @@ jobs:
             --source-sha "$SOURCE_SHA" --hf-sha "$HF_SHA" \
             --out-dir "$RUNNER_TEMP/wink-public-static-rollback"
       - name: Rehearse the exact reviewed nginx source restore and project every changed path
-        if: inputs.nginx_source_rollback_approved == true
+        if: inputs.python_action != 'update' && inputs.python_action != 'restore' && inputs.nginx_source_rollback_approved == true
         env:
           HF_SHA: ${{ inputs.expected_hf_sha }}
           SOURCE_SHA: ${{ inputs.expected_main_sha }}
@@ -105,7 +115,42 @@ jobs:
           python -I -B scripts/wink_nginx_rollback.py restore --archive "$output/prior.zip" --out "$output/restored"
           python -I -B scripts/wink_python_bundle.py rollback-plan --source-sha "$SOURCE_SHA" --hub-git "$hub" > "$output/changes.json"
 
+      - name: Rehearse complete Python-to-Python source restoration
+        if: inputs.python_action == 'update' || inputs.python_action == 'restore'
+        env:
+          ACTION: ${{ inputs.python_action }}
+          PRIOR: ${{ inputs.restore_to_hf_sha }}
+          EXPECTED: ${{ inputs.expected_hf_sha }}
+          NGINX: ${{ inputs.nginx_source_rollback_approved }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$NGINX" != true
+          remote="https://huggingface.co/spaces/SZLHOLDINGS/wink-observatory"
+          test "$(git ls-remote "$remote" refs/heads/main | cut -f1)" = "$EXPECTED"
+          hub="$RUNNER_TEMP/wink-python-hub.git"
+          git init --bare "$hub"
+          git -C "$hub" fetch --depth=3 "$remote" "$EXPECTED"
+          args=(--baseline "$EXPECTED")
+          if [ "$ACTION" = restore ]; then
+            [[ "$PRIOR" =~ ^[0-9a-f]{40}$ ]]
+            args=(--baseline "$PRIOR" --child "$EXPECTED")
+          else
+            test -z "$PRIOR"
+          fi
+          python -I -B scripts/wink_python_update.py prepare --hub "$hub" --main "$GITHUB_SHA" \
+            "${args[@]}" --out "$RUNNER_TEMP/wink-python-rollback"
+
+      - name: Retain complete rehearsed Python source and change plan before mutation
+        if: inputs.python_action == 'update' || inputs.python_action == 'restore'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wink-python-rollback-${{ github.run_id }}
+          path: ${{ runner.temp }}/wink-python-rollback/
+          if-no-files-found: error
+          retention-days: 90
       - name: Preserve hash-bound, complete prior Space source before mutation
+        if: inputs.python_action != 'update' && inputs.python_action != 'restore'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wink-public-static-rollback-${{ github.run_id }}
@@ -114,6 +159,7 @@ jobs:
           include-hidden-files: true # immutable public .gitattributes is part of full source tree
           retention-days: 90
       - name: Compare-and-swap publish to existing Space
+        if: inputs.python_action != 'restore'
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
@@ -121,7 +167,61 @@ jobs:
           APPROVED_WINDOW: ${{ inputs.open_deploy_window }}
           SDK_MIGRATION_APPROVED: ${{ inputs.sdk_migration_approved }}
           ROLLBACK_READY: ${{ inputs.rollback_ready }}
-        run: python -I -B scripts/publish_hf_python.py
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -I -B scripts/publish_hf_python.py | tee "$RUNNER_TEMP/wink-published.json"
+
+      - name: Restore a reviewed immediate predecessor with a provider parent lease
+        if: inputs.python_action == 'restore'
+        env:
+          WINK_RESTORE_REVIEWED: "true"
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          PRIOR: ${{ inputs.restore_to_hf_sha }}
+          CHILD: ${{ inputs.expected_hf_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -I -B scripts/wink_python_update.py restore --hub "$RUNNER_TEMP/wink-python-hub.git" \
+            --main "$GITHUB_SHA" --baseline "$PRIOR" --child "$CHILD" > "$RUNNER_TEMP/wink-restored.sha"
+
+      - name: Verify provider commit parent and complete file tree
+        if: inputs.python_action == 'update' || inputs.python_action == 'restore'
+        env:
+          ACTION: ${{ inputs.python_action }}
+          PRIOR: ${{ inputs.restore_to_hf_sha }}
+          EXPECTED: ${{ inputs.expected_hf_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          remote="https://huggingface.co/spaces/SZLHOLDINGS/wink-observatory"
+          hub="$RUNNER_TEMP/wink-python-hub.git"
+          if [ "$ACTION" = update ]; then
+            new="$(jq -er '.new_hf_revision' "$RUNNER_TEMP/wink-published.json")"
+            args=(verify-update --baseline "$EXPECTED" --child "$new")
+          else
+            new="$(cat "$RUNNER_TEMP/wink-restored.sha")"
+            args=(verify-restore --baseline "$PRIOR" --child "$EXPECTED" --restored "$new")
+          fi
+          [[ "$new" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git ls-remote "$remote" refs/heads/main | cut -f1)" = "$new"
+          git -C "$hub" fetch --depth=4 "$remote" "$new"
+          python -I -B scripts/wink_python_update.py "${args[@]}" --hub "$hub" --main "$GITHUB_SHA"
+
+      - name: Verify the restored service declares its prior source
+        if: inputs.python_action == 'restore'
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected="$(jq -er '.prior_source' "$RUNNER_TEMP/wink-python-rollback/plan.json")"
+          for attempt in $(seq 1 12); do
+            if curl --max-time 12 -fsS https://szlholdings-wink-observatory.hf.space/api/v1/build-info \
+            | jq -e --arg expected "$expected" '.declared_source_revision == $expected' >/dev/null; then
+              exit 0
+            fi
+            if [ "$attempt" = 12 ]; then exit 1; fi
+            sleep 12
+          done
       - name: Read back deployment (runtime verification is separately required)
         shell: bash
         run: |
@@ -137,6 +237,7 @@ jobs:
           PY
 
       - name: Probe serving Python routes against exact current protected source
+        if: inputs.python_action != 'restore'
         shell: bash
         run: |
           set -euo pipefail
@@ -153,7 +254,7 @@ jobs:
             sleep 12
           done
       - name: Retain last labeled HTTP/source readback even if publication fails
-        if: always()
+        if: always() && inputs.python_action != 'restore'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wink-post-deploy-readback-${{ github.run_id }}
