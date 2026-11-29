@@ -31,3 +31,24 @@ owner must separately review the current provider head, the exact files that a
 complete restore would replace or remove, the image identity (or limits on
 reproducing it), the maintenance window and the existing protected environment
 requirements. This rehearsal does not change or dispatch that workflow.
+
+## Review the file changes for a Python migration
+
+Both the manual publisher and Docker CI construct the payload from the pinned
+Git blobs. After fetching the public Hub objects as above, project the prior
+nginx tree with that exact Python payload overlaid:
+
+```sh
+python -I -B scripts/wink_python_bundle.py rollback-plan --hub-git wink-hub.git --source-sha "$(git rev-parse HEAD)"
+```
+
+The JSON lists the files to restore, files introduced by Python that would
+need removal, and unchanged files. Each proposed change carries its
+post-publication SHA-256 and, where applicable, its prior SHA-256. After a
+publication, fetch the Hub objects again and supply `--observed-post` with
+the full provider commit SHA. The tool requires a single direct child of the
+archived revision and compares every path, mode and byte against the projected
+overlay. A different parent, unexpected file or content difference stops the
+plan. A local Git object does not establish which revision is currently live.
+The running image digest, provider restore and protected release decision
+still require separate evidence.

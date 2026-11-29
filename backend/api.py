@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 import gradio as gr
 
-from backend.live_data import fresh, producer_fresh, research, snapshot, summary
+from backend.live_data import fresh, research, snapshot, summary
 from backend.admission import compute_status, training_decision
 from backend.live_sources import status as public_space_status
 from backend.ena_catalog import sample as ena_sample
@@ -35,10 +35,11 @@ def healthz():
 @api.get("/readyz")
 def readyz():
     s=snapshot()
-    ok=fresh(s) and producer_fresh(s) and bool(s.get("dataset_revision"))
-    return JSONResponse(status_code=200 if ok else 503,
-                        content={"public_dataset":"READABLE" if ok else "UNAVAILABLE",
-                                 "source_state":s["source_state"],"producer_telemetry_state":summary(s)["producer_telemetry_state"],"scientific_ready":False,
+    readable = fresh(s) and bool(s.get("dataset_revision"))
+    telemetry = summary(s)["producer_telemetry_state"]
+    return JSONResponse(status_code=200 if readable and telemetry == "FRESH" else 503,
+                        content={"public_dataset":"READABLE" if readable else "UNAVAILABLE",
+                                 "source_state":s["source_state"],"producer_telemetry_state":telemetry,"scientific_ready":False,
                                  "wetlab_instrument":"NOT_CONNECTED"})
 
 @api.get("/api/v1/observatory")
