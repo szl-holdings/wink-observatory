@@ -58,6 +58,7 @@
   #evidencePanel{position:fixed;z-index:12;right:26px;top:91px;max-height:calc(100dvh - 180px);width:285px;overflow:auto;scrollbar-width:thin;scrollbar-color:#4a7068 #0d1c20;padding:0}
   #evidencePanel>summary{position:sticky;top:0;z-index:1;background:#112329;color:var(--paper);padding:13px 16px;cursor:pointer;font-weight:650}
   #evidenceContent{padding:0 15px 14px}#evidenceContent p{font-size:12px;color:var(--muted)}
+  #fleetDetails{font-size:12px;border-top:1px solid var(--line);padding-top:9px}#fleetDetails summary{font-weight:600;cursor:pointer}#fleetDetails label{display:block;color:var(--muted);margin:8px 0 3px}#fleetGroup{width:100%;padding:8px 4px;color:var(--paper);background:#101f25;border:1px solid #54716b;border-radius:3px}#fleetGroup:focus-visible{outline:3px solid var(--amber)}
   .readout{margin:0} .readout div{display:flex;gap:12px;align-items:baseline;justify-content:space-between;border-top:1px solid var(--line);padding:6px 0;line-height:1.3}
   .readout dt{color:var(--muted);font-size:12px}.readout dd{margin:0;font:12px/1.3 Consolas,monospace;color:var(--paper);text-align:right;overflow-wrap:anywhere;max-width:58%}
   #protoPanel,#batteryPanel,#spark,#links,#legend{display:block;position:static;inset:auto;width:auto;transform:none;text-align:left;box-shadow:none;border:none;border-top:1px solid var(--line);border-radius:0;background:none;margin-top:12px;padding:10px 0 0;color:var(--muted);font-size:12px}
@@ -71,9 +72,9 @@
   #tools a{display:grid;align-items:center;color:var(--sea)}.graphicError{position:fixed;z-index:11;left:26px;top:44%;width:min(380px,calc(100vw - 54px));color:var(--paper);border-left:3px solid var(--amber);background:#0b171cea;padding:14px}
   #c{touch-action:none;width:100vw;height:100dvh} .screenreader{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   @media(max-width:820px),(max-height:560px){
-    html,body{height:auto;min-height:100%;overflow:auto}#c{position:relative;width:100%;height:clamp(350px,62svh,540px);margin:0}
+    html,body{height:auto;min-height:100%;overflow:auto}#c{position:relative;width:100%;height:clamp(300px,48svh,480px);margin:0}
     #topbar{position:relative;padding:10px 14px;align-items:flex-start}#brand{font-size:23px}#brand small{letter-spacing:.04em;font-size:9px}#feedTime{display:none}
-    #stationCaption{position:absolute;top:76px;left:14px;max-width:72vw}#stationCaption h2{font-size:37px}#stationCopy{font-size:12px;max-width:33ch}
+    #stationCaption{position:relative;top:auto;left:auto;max-width:none;padding:12px 15px 0}#stationCaption h2{font-size:32px}#stationCopy{font-size:12px;max-width:52ch;margin-top:4px}
     #scanline{display:none}#navBtns{position:relative;inset:auto;margin:5px 12px;max-width:none;display:grid;grid-template-columns:repeat(4,1fr)}
     #navBtns button{padding:5px 3px;font-size:11px;min-height:40px}#note{position:static;margin:8px 15px;max-width:none}
     #tools{position:relative;inset:auto;margin:8px 12px;width:fit-content}#evidencePanel{position:relative;inset:auto;width:auto;margin:12px;max-height:none;overflow:visible}
@@ -93,9 +94,10 @@
   <h1 id="brand">WINK Observatory<small>SZL HOLDINGS · PUBLIC EVIDENCE</small></h1>
   <div id="feedHead"><span class="badge cached" id="feedBadge">BOOT</span><span id="feedTime">Checking the public snapshot…</span></div>
 </header>
+<section id="stationCaption" aria-live="polite"><h2 id="stationTitle">Observatory overview</h2><p id="stationCopy">Explore the fleet, the witness series and the held-out evaluation. Each station traces back to a public record.</p></section>
 <canvas id="c" tabindex="0" aria-label="Interactive 3D fleet diagram. Drag to orbit, scroll to zoom, or choose a station using the buttons."><a href="#evidencePanel">Read the source evidence</a></canvas>
 <div id="scanline" aria-hidden="true"></div>
-<section id="stationCaption" aria-live="polite"><h2 id="stationTitle">Observatory overview</h2><p id="stationCopy">Explore the fleet, the witness series and the held-out evaluation. Each station traces back to a public record.</p></section>
+
 <nav class="hud" id="navBtns" aria-label="3D stations">
   <button type="button" data-v="overview" class="active" aria-pressed="true">Overview</button>
   <button type="button" data-v="worm" aria-pressed="false">The worm</button>
@@ -108,11 +110,14 @@
   <p id="serviceStatus" role="status">Checking this host for the observatory API…</p>
   <dl id="readout" class="readout"></dl>
   <p><a id="pinnedData" href="https://huggingface.co/datasets/SZLHOLDINGS/wink-observatory-data">Public dataset</a> · <a href="https://github.com/szl-holdings/wink-observatory">Source code</a></p>
+  <details id="fleetDetails"><summary>Inspect a fleet group</summary>
+  <label for="fleetGroup">Itemized group</label><select id="fleetGroup" aria-describedby="fleetGroupDetails"><option>Awaiting source…</option></select>
+  <p id="fleetGroupDetails" aria-live="polite"></p></details>
   <details id="protoPanel"><summary>PROTOCOL v1.1 (NOT FROZEN)</summary><div id="protoBody">Loading the dated protocol…</div></details>
   <details id="batteryPanel"><summary>Historical held-out receipt · A9 and A10</summary><div id="batteryBody">Loading the archived criteria…</div></details>
   <details id="spark"><summary>V5 benchmark · two checkpoints</summary><canvas id="sparkCv" width="220" height="46" aria-label="Single run with two evaluation-loss checkpoints"></canvas><span id="sparkNote"></span></details>
   <details id="links"><summary>Research credit</summary><p>Nicholas Leonard and Andrés G. Vidal-Gadea published an affordable <i>C. elegans</i> tracking system for classroom use (2021). Their paper and example movies show how movement was actually recorded.</p>
-  <a href="https://doi.org/10.17912/micropub.biology.000377">Read the paper</a> · <a href="https://doi.org/10.22002/D1.1909">View the published movies</a><p>SZL built this public compute visualization. Its geometry is illustrative.</p></details>
+  <p>The authors credit Leonard with investigation and data curation, Vidal-Gadea with conceptualization and funding acquisition, and both with methodology.</p><a href="https://doi.org/10.17912/micropub.biology.000377">Read the paper</a> · <a href="https://doi.org/10.22002/D1.1909">View the published movies</a><p>SZL built this public compute visualization. Its geometry is illustrative.</p></details>
   <div id="legend" aria-label="Fleet node colors"><span class="dot" style="background:#00ff9d"></span>Running &nbsp; <span class="dot" style="background:#4da6ff"></span>Parked/complete &nbsp; <span class="dot" style="background:#ffb400"></span>Degraded &nbsp; <span class="dot" style="background:#ff5d5d"></span>Stopped &nbsp; <span class="dot" style="background:#8b92a5"></span>Not found</div>
 </div></details>
 <p class="graphicError" id="graphicError" hidden></p>
@@ -132,6 +137,28 @@ let motionEnabled = !motionPreference.matches;
 let activeStation = 'overview';
 let moveCamera = null;
 let updateSceneFleet = null;
+let setGroupHighlight = null;
+function showSelectedGroup() {
+  const picker = document.getElementById('fleetGroup');
+  const group = DATA.fleet.groups[picker.selectedIndex];
+  document.getElementById('fleetGroupDetails').textContent = group ?
+    [group.status, group.lane, group.detail].filter(Boolean).join(' · ') : 'No itemized group is available.';
+  if (setGroupHighlight) setGroupHighlight(picker.selectedIndex);
+}
+function renderFleetPicker() {
+  const picker = document.getElementById('fleetGroup');
+  const previous = picker.value;
+  picker.replaceChildren();
+  for (const group of DATA.fleet.groups) {
+    const option = document.createElement('option');
+    option.value = group.name; option.textContent = group.name; picker.append(option);
+  }
+  if ([...picker.options].some(option=>option.value === previous)) picker.value = previous;
+  showSelectedGroup();
+}
+document.getElementById('fleetGroup').addEventListener('change', () => {
+  selectStation('worm'); showSelectedGroup();
+});
 let runtime = null;
 const readout = document.getElementById('readout');
 function setMotion(enabled) {
@@ -262,14 +289,17 @@ scene.fog = new THREE.FogExp2(0x04060d, 0.016);
 var camera = new THREE.PerspectiveCamera(55, innerWidth/innerHeight, 0.1, 500);
 camera.position.set(0, 10, 30);
 const canvas = document.getElementById('c');
+let frameDirty = true;
 function resizeScene() {
   const compact = matchMedia('(max-width:820px), (max-height:560px)').matches;
   const width = compact ? canvas.clientWidth : innerWidth;
   const height = compact ? canvas.clientHeight : innerHeight;
   if (!width || !height) return;
   camera.aspect = width / height;
+  camera.zoom = compact ? Math.max(0.45, Math.min(1, camera.aspect/1.52)) : 1;
   camera.updateProjectionMatrix();
   renderer.setSize(width,height,false);
+  frameDirty = true;
 }
 var renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -285,6 +315,7 @@ canvas.addEventListener('keydown', event => {
 });
 var controls = new OrbitControls(camera, renderer.domElement);
 controls.listenToKeyEvents(canvas);
+controls.addEventListener('change', () => { frameDirty = true; });
 controls.enableDamping = true; controls.dampingFactor = 0.06;
 controls.maxDistance = 90; controls.minDistance = 4; controls.maxPolarAngle = Math.PI * 0.62;
 
@@ -308,11 +339,13 @@ function glowTex(colorIn, colorOut){
   var t = new THREE.CanvasTexture(cv); return t;
 }
 function textSprite(txt, color, size){
-  var cv = document.createElement('canvas'); cv.width = 512; cv.height = 64;
-  var x = cv.getContext('2d'); x.font = '700 26px "SF Mono",monospace'; x.textAlign = 'center';
-  x.shadowColor = color; x.shadowBlur = 16; x.fillStyle = color; x.fillText(txt, 256, 42);
+  var cv = document.createElement('canvas');
+  var probe = cv.getContext('2d'); probe.font = '700 26px Consolas,monospace';
+  cv.width = Math.ceil(probe.measureText(txt).width) + 48; cv.height = 64;
+  var x = cv.getContext('2d'); x.font = '700 26px Consolas,monospace'; x.textAlign = 'center';
+  x.shadowColor = color; x.shadowBlur = 16; x.fillStyle = color; x.fillText(txt, cv.width/2, 42);
   var t = new THREE.CanvasTexture(cv); var m = new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false });
-  var s = new THREE.Sprite(m); s.scale.set(size, size/8, 1); return s;
+  var s = new THREE.Sprite(m); s.scale.set(size, size*cv.height/cv.width, 1); return s;
 }
 var STATUS_COLOR = { running: 0x00ff9d, parked: 0x4da6ff, complete: 0x4da6ff, degraded: 0xffb400, stopped: 0xff5d5d, 'not-found': 0x8b92a5 };
 
@@ -326,7 +359,7 @@ var wormCurve = null;
   var curve = new THREE.CatmullRomCurve3(pts);
   wormCurve = curve;
   var body = new THREE.Mesh(new THREE.TubeGeometry(curve, 120, 0.9, 16, false),
-    new THREE.MeshStandardMaterial({ color: 0x146176, emissive: 0x0c3547, transparent: true, opacity: 0.46, roughness: 0.35, metalness: 0.4 }));
+    new THREE.MeshStandardMaterial({ color: 0x287d8a, emissive: 0x144650, transparent: true, opacity: 0.46, roughness: 0.35, metalness: 0.4 }));
   wormGroup.add(body);
   // Cross-sectional contours illustrate the tube; only the colored nodes encode data.
   const sections = 96, frames = curve.computeFrenetFrames(sections, false), points = [];
@@ -348,8 +381,8 @@ var wormCurve = null;
     new THREE.MeshStandardMaterial({ color: 0x00d0ff, emissive: 0x0077aa, transparent: true, opacity: 0.8 }));
   ring.position.copy(head); ring.lookAt(curve.getPoint(0.12)); wormGroup.add(ring);
   wormGroup.userData.ring = ring;
-  var label = textSprite('THE WORM \u00b7 FLEET TELEMETRY \u00b7 STYLIZED, NOT ANATOMICAL', '#8fd0ff', 14);
-  label.position.set(-3, 7.2, 0); wormGroup.add(label);
+  var label = textSprite('FLEET TELEMETRY', '#b7eee0', 6.0);
+  label.position.set(-4, 4.9, 0); wormGroup.add(label);
   syncWormNodes(DATA.fleet.groups);
 })();
 function syncWormNodes(groups){
@@ -405,7 +438,7 @@ var helixGroup = new THREE.Group(); helixGroup.position.set(18, 0, -6); scene.ad
   var axis = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 11.6, 8),
     new THREE.MeshBasicMaterial({ color: 0x3355aa, transparent: true, opacity: 0.5 }));
   axis.position.y = 0.5; helixGroup.add(axis);
-  var label = textSprite('WITNESS HELIX \u00b7 AWAITING FIRST OBSERVATION (FALLS AT CO-SIGNATURE, D2)', '#8fd0ff', 15);
+  var label = textSprite('WITNESS HELIX', '#a7d5eb', 5.0);
   label.position.set(0, 7.6, 0); helixGroup.add(label);
 })();
 
@@ -421,10 +454,10 @@ var battGroup = new THREE.Group(); battGroup.position.set(-14, 0, -14); scene.ad
     var ped = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.18, 1.5),
       new THREE.MeshStandardMaterial({ color: 0x12244a, transparent: true, opacity: 0.8 }));
     ped.position.set(x, 0.09, 0); battGroup.add(ped);
-    var lab = textSprite(c.label + ' \u00b7 ' + c.short + ' \u00b7 ' + c.audit.chip, c.audit.cls==='red' ? '#ff8d8d' : '#ffe38a', 7.4);
+    var lab = textSprite(c.label.split(' ')[0], c.audit.cls==='red' ? '#ffbcb0' : '#ffdc98', 0.95);
     lab.position.set(x, 2.6, 0); battGroup.add(lab);
   }
-  var label = textSprite('RECEIPT BATTERY \u00b7 SHOWN WITH ITS OWN OPEN FINDINGS (A9/A10)', '#8fd0ff', 13);
+  var label = textSprite('HELD-OUT CRITERIA', '#c0d9e9', 5.8);
   label.position.set(0, 4.6, 0); battGroup.add(label);
 })();
 
@@ -433,6 +466,12 @@ var floor = new THREE.Mesh(new THREE.CircleGeometry(60, 64),
 floor.rotation.x = -Math.PI/2; floor.position.y = -5.6; scene.add(floor);
 var grid = new THREE.GridHelper(120, 60, 0x1a2f55, 0x0d1830);
 grid.position.y = -5.58; scene.add(grid);
+scene.background = new THREE.Color(0x071117);
+const plane = new THREE.Mesh(new THREE.PlaneGeometry(42, 22), new THREE.MeshBasicMaterial({
+  map:glowTex('rgba(52,170,150,0.30)','rgba(32,100,107,0.16)'),
+  transparent:true,depthWrite:false,blending:THREE.AdditiveBlending
+}));
+plane.rotation.x=-Math.PI/2; plane.position.set(-3,-5.48,0); scene.add(plane);
 
 var VIEWS = {
   overview: { pos: [0, 10, 30], tgt: [0, 2, 0] },
@@ -451,10 +490,29 @@ function flyTo(name){
 }
 moveCamera = flyTo;
 updateSceneFleet = f => syncWormNodes(f.groups);
+setGroupHighlight = index => {
+  frameDirty = true;
+  nodeMeshes.forEach((node,i) => node.scale.setScalar(i === index ? 1.38 : 1));
+};
+showSelectedGroup();
 flyTo(activeStation);
 
 var ray = new THREE.Raycaster(); ray.params.Points.threshold = 0.3;
 var mouse = new THREE.Vector2(); var tip = document.getElementById('tooltip');
+let pointerStart = null;
+canvas.addEventListener('pointerdown', e => { pointerStart = {x:e.clientX,y:e.clientY}; });
+canvas.addEventListener('pointerup', e => {
+  if (!pointerStart || Math.hypot(e.clientX-pointerStart.x,e.clientY-pointerStart.y)>5) return;
+  const bounds = canvas.getBoundingClientRect();
+  mouse.set(2*(e.clientX-bounds.left)/bounds.width-1,1-2*(e.clientY-bounds.top)/bounds.height);
+  ray.setFromCamera(mouse,camera);
+  const hit = ray.intersectObjects(nodeMeshes,false)[0];
+  if (!hit) return;
+  document.getElementById('fleetDetails').open=true;
+  document.getElementById('evidencePanel').open=true;
+  document.getElementById('fleetGroup').selectedIndex=nodeMeshes.indexOf(hit.object);
+  showSelectedGroup();
+});
 canvas.addEventListener('pointerleave', () => { tip.style.display = 'none'; document.body.style.cursor = 'default'; });
 canvas.addEventListener('pointermove', function(e){
   const bounds = canvas.getBoundingClientRect();
@@ -484,7 +542,10 @@ function renderFrame(t){
     helixGroup.rotation.y = Math.sin(t * 0.00018) * 0.14;
   }
   controls.update();
-  renderer.render(scene, camera);
+  if (frameDirty || motionEnabled || tween) {
+    renderer.render(scene, camera);
+    frameDirty = false;
+  }
 }
 window.addEventListener('resize', resizeScene);
 camera.lookAt(controls.target);
@@ -507,7 +568,7 @@ function renderBattery(){
     var c = cs[i]; var a = c.audit;
     h += '<div class="crit" style="border-color:' + (a.cls==='red'?'#ff5d5d':'#ffd23f') + '"><b>' + escapeHtml(c.label) + '</b>' + chipHtml(a.cls, escapeHtml(a.chip)) + '<br>' + escapeHtml(a.txt) + '</div>';
   }
-  h += '<div style="color:#7fa8d8;margin-top:4px">All four recorded "pass" \u2014 two could not have failed. Rewrite, re-run, then cite.</div>';
+  h += '<div style="color:#7fa8d8;margin-top:4px">The archived receipt recorded four passes. The negative C4 floor made failure unreachable on that run. C5 could fail at 13 of 15 invented IDs.</div>';
   document.getElementById('batteryBody').innerHTML = h;
 }
 function renderSpark(){
@@ -537,14 +598,17 @@ function applyLive(){
   displayEvidence();
   renderProto(); renderBattery(); renderSpark();
   var f = DATA.fleet;
-  if (f && Array.isArray(f.groups) && updateSceneFleet) updateSceneFleet(f);
+  if (f && Array.isArray(f.groups)) {
+    if (updateSceneFleet) updateSceneFleet(f);
+    renderFleetPicker();
+  }
   var note = document.getElementById('note');
-  var witnesses = (DATA.witness && Array.isArray(DATA.witness.records)) ?
+  var witnesses = (lastApproved && DATA.witness && Array.isArray(DATA.witness.records)) ?
       DATA.witness.records.length : null;
   var shown = f && Array.isArray(f.groups) ? f.groups.length : 0;
   var total = f && f.totals && Number.isInteger(f.totals.groups) ?
       f.totals.groups : 'UNKNOWN';
-  note.textContent = 'PUBLIC DATASET SNAPSHOT ' + shown + '/' + total +
+  note.textContent = (lastApproved ? 'PUBLIC DATASET SNAPSHOT ' : 'HISTORICAL DISPLAY BASELINE ') + shown + '/' + total +
       ' ITEMIZED · ' +
       (witnesses === null ? 'WITNESS STATE UNKNOWN' :
        witnesses === 0 ? 'PART D NOT STARTED' : 'PART D NOT INDEPENDENTLY VERIFIED') +

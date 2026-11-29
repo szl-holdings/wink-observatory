@@ -104,6 +104,14 @@ def observe(target: str) -> dict:
                 )
             except PlaywrightTimeout:
                 pass
+            # The redesigned viewer puts the scientific evidence behind native
+            # disclosure controls. Exercise the same path a reviewer uses.
+            for name in ("evidencePanel", "protoPanel", "batteryPanel"):
+                details = page.locator(f"details#{name}")
+                if details.count() and details.get_attribute("open") is None:
+                    details.locator(":scope > summary").click(timeout=4000)
+            visible_evidence = (page.locator("#protoBody").is_visible()
+                                and page.locator("#batteryBody").is_visible())
             data = page.evaluate("""() => ({
                 badge:document.getElementById('feedBadge')?.textContent,
                 feedTime:document.getElementById('feedTime')?.textContent,
@@ -135,6 +143,7 @@ def observe(target: str) -> dict:
                              "Dataset " in data["feedTime"] and
                              "producer " in data["feedTime"])
             panels_ready = (
+                visible_evidence and
                 isinstance(data.get("protocol"), str) and
                 "NOT FROZEN" in data["protocol"] and
                 isinstance(data.get("battery"), str) and
