@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 import re
 from fastapi import FastAPI
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, FileResponse
 import gradio as gr
 
 from backend.live_data import fresh, research, snapshot, summary
@@ -90,4 +90,11 @@ def build_info():
             "deployed_hf_revision":None,"independent_runtime_verified":False,
             "signature_verified":False,"gpu_training_started":False}
 
-app=gr.mount_gradio_app(api,build_ui(),path="/")
+@api.get("/")
+def home():
+    """Serve the three.js observatory HUD. Public data is fetched client-side
+    from the pinned public dataset revision, never a mutable ref."""
+    return FileResponse(Path(__file__).resolve().parents[1].joinpath("frontend", "index.html"),
+                        media_type="text/html")
+
+app=gr.mount_gradio_app(api,build_ui(),path="/dashboard")
