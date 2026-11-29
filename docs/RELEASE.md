@@ -1,5 +1,40 @@
 # WINK release admission and rollback — HOLD until independently verified
 
+### November 29 public readback
+
+The Hub Space at `69035937baea0c74d48797d88ed2d0e0ccca8296` uses the
+Docker SDK. Its fifteen-file tree contains an nginx Dockerfile serving HTML.
+The readback returned HTTP 200 at the application root and HTTP 404 for
+`/healthz`, `/readyz`, `/api/v1/build-info` and `/api/v1/acceptance-audit`.
+The GitHub Python source at `ad4ac29b6db0dc27faac7b5cdd617f8457c32141`
+starts uvicorn and contains the API modules. Docker SDK selection alone cannot
+establish deployment of those modules.
+[Space Dockerfile](https://huggingface.co/spaces/SZLHOLDINGS/wink-observatory/blob/69035937baea0c74d48797d88ed2d0e0ccca8296/Dockerfile)
+· [GitHub Dockerfile](https://github.com/szl-holdings/wink-observatory/blob/ad4ac29b6db0dc27faac7b5cdd617f8457c32141/Dockerfile)
+
+The Python publisher requires an exact main and Hub head, an open reviewed
+window, owner approval for billing/license/SDK, and an admitted rollback.
+Its rollback collector requires the four-file static-SDK layout. The observed
+Docker/nginx revision fails that precondition. Review capture and restoration
+of the complete current public tree before authorizing a deployment. The
+historical static rollback archive refers to a different revision.
+
+The Space and dataset proposed README corrections bind the public draft status
+and the superseding A10 source review. Read back current public heads with
+`python scripts/wink_card_readback.py`. The command records each revision,
+card SHA-256 and the status of the reviewed wording. Exit 1 indicates drift
+or unavailable evidence. To check explicit candidates before publication:
+
+```sh
+python scripts/wink_card_readback.py \
+  --space-revision 368233b5d918e7198bfe353f615ca44fed0deb75 \
+  --dataset-revision 943fcdd66fe9165effbf1c6d49381d44492facc5
+```
+
+[Space card proposal](https://huggingface.co/spaces/SZLHOLDINGS/wink-observatory/discussions/1)
+· [Dataset card proposal](https://huggingface.co/datasets/SZLHOLDINGS/wink-observatory-data/discussions/1)
+
+
 ## Immutable identity map
 
 - GitHub canonical source: szl-holdings/wink-observatory protected main SHA.
