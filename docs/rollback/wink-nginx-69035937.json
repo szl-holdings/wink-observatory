@@ -1,0 +1,85 @@
+{
+  "schema": "wink.source-rollback-baseline/v1",
+  "hub_repo": "SZLHOLDINGS/wink-observatory",
+  "hub_commit": "69035937baea0c74d48797d88ed2d0e0ccca8296",
+  "git_tree": "1953e158e0a2476d7fe3c44616c7234c5b62778d",
+  "github_index_source_commit": "cf23320e18c04b1441937e7802f1acff88dfd88a",
+  "runtime_image_digest": null,
+  "files": {
+    ".gitattributes": {
+      "mode": "100644",
+      "bytes": 1519,
+      "sha256": "11ad7efa24975ee4b0c3c3a38ed18737f0658a5f75a0a96787b576a78a023361"
+    },
+    "Dockerfile": {
+      "mode": "100644",
+      "bytes": 144,
+      "sha256": "fcdd6384f01726cd87f578af214ecb53afe5f5888935a79f66353109914e94db"
+    },
+    "README.md": {
+      "mode": "100644",
+      "bytes": 3335,
+      "sha256": "cff1ace87564bc999f7334dacc7dc4590358c765b26b993983de9a8634eb297c"
+    },
+    "assets/holo_stats_3d.svg": {
+      "mode": "100644",
+      "bytes": 6085,
+      "sha256": "28602e4acf047c2fb7f0991d56a50032725fd7a7604c5bbc84311e49e796613b"
+    },
+    "assets/szl-card/mesh-receipts.svg": {
+      "mode": "100644",
+      "bytes": 6007,
+      "sha256": "e2ec8f99d35ccdaa3a2a7d2efc1551f186e53012ff84b56dbc994b36fef659db"
+    },
+    "assets/szl-card/org-context.svg": {
+      "mode": "100644",
+      "bytes": 1744,
+      "sha256": "cd7090a350bed6168133489b1f97e4968c0320d8961fec08e7d9950bfd6ea23f"
+    },
+    "default.conf": {
+      "mode": "100644",
+      "bytes": 93,
+      "sha256": "77981384ada3d9fc1decdd7ec79b1da17b03b22445d7259c79567adb77465857"
+    },
+    "holo/banner.svg": {
+      "mode": "100644",
+      "bytes": 2007,
+      "sha256": "3353d4ec290d0454536a06bb17056b8f03e4c5b78e7fc7c8ddd3041e8dfbc360"
+    },
+    "holo/chain.svg": {
+      "mode": "100644",
+      "bytes": 2254,
+      "sha256": "977b088d44b6fadde075496ccb8b75829d62be48d071e0dbd59452531801ace0"
+    },
+    "holo/holo-manifest-v1-1.json": {
+      "mode": "100644",
+      "bytes": 499,
+      "sha256": "aed6b709bf2b3d2d75c41c4a1362d19359f9e2f57aef4ca13ddf926373a46cd5"
+    },
+    "holo/holo-manifest-v1-1.json.sig": {
+      "mode": "100644",
+      "bytes": 294,
+      "sha256": "3dc671c26281d90f99198662b400caa04741aa65c27dba7e205c7ad460801166"
+    },
+    "holo/metrics.svg": {
+      "mode": "100644",
+      "bytes": 3970,
+      "sha256": "d86a038ebca4bf549e808c200cda375df78fef67154d7344a6e4d3247bbe85e6"
+    },
+    "holo/receipt-chain-3d-v1-1.svg": {
+      "mode": "100644",
+      "bytes": 2063,
+      "sha256": "a43fcfd44befe1479d33581316e9000f125443d5b5be799faae6883f7b192baf"
+    },
+    "index.html": {
+      "mode": "100644",
+      "bytes": 30245,
+      "sha256": "c6ae8a36c0ef3372a9146d6a11872d9f6628fab32fe019d376daa0cc69423b48"
+    },
+    "style.css": {
+      "mode": "100644",
+      "bytes": 388,
+      "sha256": "789bfd541c9f06658ac410d968e9c39fa8c63a48a08643b36071b984c699a9f4"
+    }
+  }
+}
