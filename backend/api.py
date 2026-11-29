@@ -96,7 +96,8 @@ FRONTEND = Path(__file__).resolve().parents[1] / "frontend"
 
 @api.get("/", include_in_schema=False)
 @api.get("/index.html", include_in_schema=False)
-def observatory_viewer():
+def home():
+    """Serve the Three.js observatory with its revision-pinned public feed."""
     return FileResponse(FRONTEND / "index.html", media_type="text/html")
 
 api.mount("/vendor", StaticFiles(directory=FRONTEND / "vendor"), name="viewer_assets")
