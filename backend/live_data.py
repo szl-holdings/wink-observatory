@@ -231,7 +231,7 @@ def summary(s: dict) -> dict:
     fleet, protocol = docs.get("fleet") or {}, docs.get("protocol") or {}
     witness, heldout = docs.get("witness") or {}, docs.get("heldout") or {}
     try:
-        age = int((datetime.now(timezone.utc) - utc(fleet.get("captured_at"))).total_seconds())
+        age = (datetime.now(timezone.utc) - utc(fleet.get("captured_at"))).total_seconds()
     except (SourceUnavailable, TypeError, KeyError, ValueError):
         age = None
     telemetry_state = ("FRESH" if age is not None and 0 <= age <= 900
@@ -246,7 +246,7 @@ def summary(s: dict) -> dict:
             "readback_at": s["retrieved_at"],
             "source_snapshot_at": fleet.get("captured_at"),
             "producer_telemetry_state": telemetry_state,
-            "producer_snapshot_age_seconds": age,
+            "producer_snapshot_age_seconds": int(age) if age is not None else None,
             "provider_reported_groups": (fleet.get("totals") or {}).get("groups"),
             "provider_reported_active": (fleet.get("totals") or {}).get("active"),
             "operator_itemized": itemized,
