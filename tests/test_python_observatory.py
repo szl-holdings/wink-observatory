@@ -1,6 +1,7 @@
 """No network, secrets, GPU or lab instruments. Source and scientific-state regressions."""
 from __future__ import annotations
 import copy
+from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 import unittest
@@ -16,6 +17,26 @@ class PublicEvidenceTests(unittest.TestCase):
                   for k,p in live.FILES.items()}
     def setUp(self):
         live._cache.clear()
+
+    def test_producer_freshness_uses_exact_elapsed_time(self):
+        snapshot = live.mirror()
+        now = datetime(2026, 11, 17, 13, tzinfo=timezone.utc)
+        cases = (
+            (timedelta(microseconds=-1), "STALE"),
+            (timedelta(0), "FRESH"),
+            (timedelta(seconds=900, microseconds=-1), "FRESH"),
+            (timedelta(seconds=900), "FRESH"),
+            (timedelta(seconds=900, microseconds=1), "STALE"),
+        )
+        with patch.object(live, "datetime", wraps=datetime) as clock:
+            clock.now.return_value = now
+            for elapsed, state in cases:
+                with self.subTest(elapsed=elapsed):
+                    snapshot["docs"]["fleet"]["captured_at"] = (now - elapsed).isoformat()
+                    report = live.summary(snapshot)
+                    self.assertEqual(report["producer_telemetry_state"], state)
+                    self.assertEqual(report["producer_snapshot_age_seconds"],
+                                     int(elapsed.total_seconds()))
 
     def test_local_mirror_cannot_claim_live_instrument(self):
         s=live.mirror()
