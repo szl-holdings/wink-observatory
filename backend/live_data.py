@@ -8,6 +8,7 @@ from __future__ import annotations
 import copy
 from datetime import datetime, timezone
 import hashlib
+from http.client import IncompleteRead
 import json
 import math
 from pathlib import Path
@@ -74,7 +75,11 @@ def get_json(url: str) -> dict:
             if response.status != 200 or response.geturl() != url:
                 raise SourceUnavailable("UNEXPECTED_HTTP")
             raw = response.read(MAX_BYTES + 1)
-    except (OSError, URLError, HTTPError, TimeoutError) as exc:
+            # Bounded HTTPResponse reads may return before Content-Length is met.
+            remaining = getattr(response, "length", None)
+            if len(raw) <= MAX_BYTES and isinstance(remaining, int) and remaining > 0:
+                raise SourceUnavailable("PUBLIC_SOURCE_UNAVAILABLE")
+    except (OSError, URLError, HTTPError, TimeoutError, IncompleteRead) as exc:
         raise SourceUnavailable("PUBLIC_SOURCE_UNAVAILABLE") from exc
     if not raw or len(raw) > MAX_BYTES:
         raise SourceUnavailable("SOURCE_BYTE_BUDGET")
