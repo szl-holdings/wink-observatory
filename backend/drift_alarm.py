@@ -118,12 +118,15 @@ def load_rungs(raw: str) -> list:
         parsed = json.loads(raw, object_pairs_hook=_unique_pairs,
                             parse_constant=_reject_constant,
                             parse_float=_finite_float)
-    except json.JSONDecodeError:
+    except (json.JSONDecodeError, RecursionError):
         # Parser prose must never leak as a machine reason code.
         raise ValueError("JSON_MALFORMED") from None
     except ValueError as exc:
-        # Hook-raised machine codes pass through unchanged.
-        raise ValueError(str(exc)) from None
+        # Only hook-raised machine codes pass through unchanged.
+        reason = str(exc)
+        if reason not in {"NONFINITE_JSON_NUMBER", "DUPLICATE_JSON_KEY"}:
+            reason = "JSON_MALFORMED"
+        raise ValueError(reason) from None
     if not isinstance(parsed, list):
         raise ValueError("ROOT_NOT_LIST")
     return parsed
@@ -330,19 +333,22 @@ def _evaluate(rungs, synthetic_shift):
         ident = rung.get("rung_id")
         if (type(ident) is not str or not 1 <= len(ident) <= MAX_ID_LEN
                 or not ident.strip() or ident != ident.strip()
-                or any(ord(ch) < 32 for ch in ident)):
+                or any(ord(ch) < 32 or 0xD800 <= ord(ch) <= 0xDFFF
+                       for ch in ident)):
             raise ValueError("RUNG_ID_INVALID")
         reviewer = rung.get("reviewer")
         if reviewer is not None:
             if (type(reviewer) is not str
                     or not 1 <= len(reviewer) <= MAX_REVIEWER_LEN
-                    or reviewer != reviewer.strip()):
+                    or reviewer != reviewer.strip()
+                    or any(0xD800 <= ord(ch) <= 0xDFFF for ch in reviewer)):
                 raise ValueError("REVIEWER_INVALID")
 
         notes = rung.get("notes")
         if notes is not None:
             if (type(notes) is not str
-                    or not 1 <= len(notes) <= MAX_NOTES_LEN):
+                    or not 1 <= len(notes) <= MAX_NOTES_LEN
+                    or any(0xD800 <= ord(ch) <= 0xDFFF for ch in notes)):
                 raise ValueError("NOTES_INVALID")
             for pat in SECRET_PATTERNS:
                 if pat.search(notes):
