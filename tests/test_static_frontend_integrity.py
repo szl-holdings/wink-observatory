@@ -28,7 +28,7 @@ class StaticFrontendIntegrityTests(unittest.TestCase):
     def test_full_document_contains_closed_module_body_and_html(self):
         self.assertTrue(self.html.lstrip().startswith("<!DOCTYPE html>"))
         self.assertTrue(self.html.rstrip().endswith("</html>"))
-        self.assertEqual(self.html.count("</script>"), 2)
+        self.assertEqual(self.html.count("</script>"), 3)
         self.assertEqual(self.html.count("</body>"), 1)
         self.assertEqual(self.html.count("</html>"), 1)
         self.assertNotIn("    for (\n</script>", self.html)
