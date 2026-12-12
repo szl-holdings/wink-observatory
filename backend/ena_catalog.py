@@ -76,7 +76,7 @@ def _get(request_url: str):
                                             "User-Agent": "SZL-WINK-ENA-Research/1",
                                             "Cache-Control": "no-cache"})
     try:
-        with opener.open(request, timeout=8) as response:
+        with opener.open(request, timeout=20) as response:
             if response.status != 200 or response.geturl() != request_url:
                 raise ENAUnavailable("CATALOG_HTTP_INVALID")
             raw = response.read(MAX_BYTES + 1)
@@ -152,9 +152,14 @@ def sample(*, force: bool = False) -> dict:
         if not force and "data" in _cache and now - _cache["time"] < _CACHE_SECONDS:
             return {**_cache["data"], "state": "CACHED_PUBLIC_ARCHIVE_CATALOG",
                     "cache_age_seconds": round(now - _cache["time"], 1)}
-        try:
-            result = _read_live()
-        except (ENAUnavailable, KeyError, ValueError, TypeError, OSError):
+        for attempt in range(3):
+            try:
+                result = _read_live()
+                break
+            except (ENAUnavailable, KeyError, ValueError, TypeError, OSError):
+                if attempt < 2:
+                    time.sleep(5)
+        else:
             return {
                 "state": "PUBLIC_ARCHIVE_UNAVAILABLE",
                 "source_kind": "ENA_PUBLIC_ACCESSION_METADATA",
