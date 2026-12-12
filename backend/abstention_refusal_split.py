@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 
 SCHEMA = "szl.wink.abstention_refusal_split/v1"
@@ -78,6 +79,13 @@ def _reject_constant(_value):
     raise ValueError("NONFINITE_JSON_NUMBER")
 
 
+def _finite_float(value):
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError("NONFINITE_JSON_NUMBER")
+    return number
+
+
 def _unique_pairs(items):
     result = {}
     for key, value in items:
@@ -95,7 +103,8 @@ def load_events(raw: str) -> list:
         raise ValueError("RAW_NOT_STRING")
     try:
         parsed = json.loads(raw, object_pairs_hook=_unique_pairs,
-                            parse_constant=_reject_constant)
+                            parse_constant=_reject_constant,
+                            parse_float=_finite_float)
     except ValueError as exc:
         raise ValueError(str(exc)) from None
     if not isinstance(parsed, list):
@@ -252,6 +261,11 @@ def split_telemetry(events) -> dict:
             for pat in SECRET_PATTERNS:
                 if pat.search(notes):
                     return _reject("NOTES_SECRET_SHAPED")
+
+        if any(0xD800 <= ord(ch) <= 0xDFFF
+               for value in (ident, observed_at, reviewer, notes)
+               if value is not None for ch in value):
+            return _reject("INVALID_UNICODE")
 
         channel = _channel(axis_a, axis_b)
         if signal is not None and signal != "silent":
