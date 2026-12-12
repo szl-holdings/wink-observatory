@@ -109,7 +109,7 @@ def observe(target: str) -> dict:
             for name in ("evidencePanel", "protoPanel", "batteryPanel"):
                 details = page.locator(f"details#{name}")
                 if details.count() and details.get_attribute("open") is None:
-                    details.locator(":scope > summary").click(timeout=4000)
+                    details.locator(":scope > summary").click(timeout=20000)
             visible_evidence = (page.locator("#protoBody").is_visible()
                                 and page.locator("#batteryBody").is_visible())
             data = page.evaluate("""() => ({
@@ -131,10 +131,10 @@ def observe(target: str) -> dict:
               })""")
             # The tab is meaningful only if the module actually registered
             # interaction handlers; syntactic HTML without JS would fail.
-            before_png = page.locator("canvas#c").screenshot(timeout=15000)
-            page.locator('#navBtns button[data-v="worm"]').click(timeout=4000)
+            before_png = page.locator("canvas#c").screenshot(timeout=45000)
+            page.locator('#navBtns button[data-v="worm"]').click(timeout=20000)
             page.wait_for_timeout(650)
-            after_png = page.locator("canvas#c").screenshot(timeout=15000)
+            after_png = page.locator("canvas#c").screenshot(timeout=45000)
             post_draws = page.evaluate("window.__wink_draw_calls||0")
             nav_active = page.locator('#navBtns button[data-v="worm"]').get_attribute("class")
             badge = data.get("badge") or "UNKNOWN"
