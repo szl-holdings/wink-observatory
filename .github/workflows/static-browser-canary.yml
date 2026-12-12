@@ -56,7 +56,14 @@ jobs:
             fi
             sleep 1
           done
-          test "$ready" = 1
+          if [ "$ready" != 1 ]; then
+            echo "::error::local static server never became ready after 20 attempts"
+            echo "--- server log (wink-static-local-server.log) ---"
+            cat "$RUNNER_TEMP/wink-static-local-server.log" 2>/dev/null || echo "(no server log written)"
+            echo "--- server process liveness ---"
+            if kill -0 "$server_pid" 2>/dev/null; then echo "server process ALIVE but not serving"; else echo "server process DEAD"; fi
+            exit 1
+          fi
           python -B scripts/wink_browser_smoke.py --target local | \
             tee "$RUNNER_TEMP/wink-static-browser-canary.json"
           python - <<'PY'
