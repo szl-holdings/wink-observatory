@@ -22,10 +22,15 @@ def compute_status() -> dict:
     if not url or not host:
         return {"state": "UNCONFIGURED", "verified_runtime": False,
                 "gpu_job_launched": False, "source": None}
-    p = urlsplit(url)
+    try:
+        p = urlsplit(url)
+        port = p.port
+    except ValueError:
+        return {"state": "CONFIG_REJECTED", "verified_runtime": False,
+                "gpu_job_launched": False, "source": None}
     if (p.scheme != "https" or p.hostname != host or
             not host.endswith(".a-11-oy.com") or
-            p.port not in (None, 443) or p.username or p.password or
+            port not in (None, 443) or p.username or p.password or
             p.query or p.fragment or not p.path.startswith("/api/") or len(url) > 250):
         return {"state": "CONFIG_REJECTED", "verified_runtime": False,
                 "gpu_job_launched": False, "source": None}
