@@ -97,7 +97,7 @@ allocation, or lab-data transfer is asserted here.
 Read-only HTTP API: /healthz, /readyz, /api/v1/observatory,
 /api/v1/research, /api/v1/training, /api/v1/compute, /api/v1/build-info, /docs.
 
-The existing [szl-gpu-bridge](https://github.com/szl-holdings/szl-gpu-bridge)
+The existing szl-gpu-bridge (`szl-holdings/szl-gpu-bridge`, private repository; link removed)
 owns the signed and reviewed GPU queue. WINK will not become a second dispatcher.
 The current public dataset contains receipts, not licensed/labeled worm videos.
 Biological training requires lab authorization, an animal-disjoint holdout,
