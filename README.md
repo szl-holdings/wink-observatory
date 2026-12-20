@@ -14,6 +14,10 @@ SZL’s interactive 3D viewer traces public compute and evaluation records back 
 [Read the served build declaration](https://szlholdings-wink-observatory.hf.space/api/v1/build-info).
 The November 29 Docker release made the Python API available. This source restores the Three.js entry at `/` and keeps the research dashboard at `/dashboard/`. The build declaration and the public browser witness identify which revision is serving.
 
+## Scope and data boundary
+
+The repository traces public compute and evaluation records to their sources using public repository snapshots and the public dataset. Clinical scope is not stated; non-clinical status is UNKNOWN.
+
 ## What it is
 
 Three stations, rendered in WebGL from public repository snapshots (freshness is separate and may be STALE):
@@ -128,3 +132,12 @@ read laboratory records or start training. See
 references, limitations and release gates.
 
 **Release evidence.** The release workflow records the deployed source and public HTTP checks. The separate browser witness exercises the actual app origin, including changes in rendered pixels under navigation.
+
+## What this is NOT
+
+- A running Space is not evidence of a capability.
+- No protocol freeze is asserted: no deposit, DOI, or freeze date.
+- The Part D witness series is NOT STARTED; its first observation falls at co-signature under D2.
+- The v5 held-out receipt has open findings: A9 trippability remains open and A10 is UNINTERPRETABLE.
+- Fleet totals are provider-reported; only operator-verified groups are itemized.
+- Roadmap items are proposed, not launched.
