@@ -113,6 +113,10 @@ def observe(target: str) -> dict:
             visible_evidence = (page.locator("#protoBody").is_visible()
                                 and page.locator("#batteryBody").is_visible())
             data = page.evaluate("""() => ({
+                holoDeclared:document.documentElement.hasAttribute('data-szl-holo-space-v2'),
+                holoStylesheetLoaded:!!document.querySelector('link[data-szl-holo-space-asset="style-v2"]')?.sheet,
+                holoNavigationReady:document.documentElement.dataset.szlHoloSurface === 'wink-observatory' &&
+                    !!document.querySelector('.szl-holo-nav a[href]'),
                 badge:document.getElementById('feedBadge')?.textContent,
                 feedTime:document.getElementById('feedTime')?.textContent,
                 protocol:document.getElementById('protoBody')?.innerText,
@@ -153,7 +157,12 @@ def observe(target: str) -> dict:
             node_count_gate, node_count_observed = node_count_admission(
                 target, data.get("renderedNodes")
             )
-            rendered = (page.url == url and status.url == url and
+            # Legacy public pages predate the shared navigation. New packaged builds
+            # and any public page declaring it must load both assets in Chromium.
+            holo_required = target in {"local", "container"} or data["holoDeclared"]
+            holo_ready = data["holoStylesheetLoaded"] and data["holoNavigationReady"]
+            rendered = ((not holo_required or holo_ready) and
+                        page.url == url and status.url == url and
                         source_loaded and panels_ready and
                         data.get("hasWebGL") is True and
                         isinstance(data.get("canvasWidth"), int) and
@@ -191,6 +200,9 @@ def observe(target: str) -> dict:
                 "webgl_draw_calls_after": post_draws,
                 "canvas_png_size_bytes": len(before_png),
                 "canvas_pixel_change_observed": (sha256(before_png).digest() != sha256(after_png).digest()),
+                "holo_assets_required": holo_required,
+                "holo_stylesheet_loaded": data["holoStylesheetLoaded"],
+                "holo_navigation_ready": data["holoNavigationReady"],
                 "protocol_panel_rendered": panels_ready,
                 "navigation_click_active": "active" in (nav_active or ""),
                 "js_exceptions": errors[:4],

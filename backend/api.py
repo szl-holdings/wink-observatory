@@ -100,6 +100,16 @@ def home():
     """Serve the Three.js observatory with its revision-pinned public feed."""
     return FileResponse(FRONTEND / "index.html", media_type="text/html")
 
+@api.api_route("/szl-holo-v2.css", methods=["GET", "HEAD"], include_in_schema=False)
+def viewer_stylesheet():
+    return FileResponse(FRONTEND / "szl-holo-v2.css", media_type="text/css")
+
+
+@api.api_route("/szl-holo-v2.js", methods=["GET", "HEAD"], include_in_schema=False)
+def viewer_script():
+    return FileResponse(FRONTEND / "szl-holo-v2.js", media_type="text/javascript")
+
+
 api.mount("/vendor", StaticFiles(directory=FRONTEND / "vendor"), name="viewer_assets")
 app = gr.mount_gradio_app(api, build_ui(), path="/dashboard")
 # Old clients still request /config, /assets and /gradio_api. Expose the same

@@ -60,6 +60,14 @@ jobs:
               from pathlib import Path
               assert root.content == Path("frontend/index.html").read_bytes()
               assert client.get("/index.html").content == root.content
+              for filename, mime in (("szl-holo-v2.css", "text/css"), ("szl-holo-v2.js", "text/javascript")):
+                  asset = client.get("/" + filename, follow_redirects=False)
+                  assert asset.status_code == 200
+                  assert asset.headers["content-type"].split(";")[0] == mime
+                  assert asset.content == (Path("frontend") / filename).read_bytes()
+                  head = client.head("/" + filename, follow_redirects=False)
+                  assert head.status_code == 200 and not head.content
+                  assert head.headers["content-length"] == str(len(asset.content))
               for name in ("three.module.min.js", "OrbitControls.js"):
                   assert client.get("/vendor/" + name).content == (Path("frontend/vendor") / name).read_bytes()
               assert client.get("/dashboard/").status_code == 200
