@@ -40,6 +40,7 @@ def readyz():
     readable = fresh(s) and bool(s.get("dataset_revision"))
     telemetry = summary(s)["producer_telemetry_state"]
     return JSONResponse(status_code=200 if readable and telemetry == "FRESH" else 503,
+                        headers=None if (readable and telemetry == "FRESH") else {"Retry-After": "1"},
                         content={"public_dataset":"READABLE" if readable else "UNAVAILABLE",
                                  "source_state":s["source_state"],"producer_telemetry_state":telemetry,"scientific_ready":False,
                                  "dataset_revision":s.get("dataset_revision"),"readback_at":s.get("retrieved_at"),

@@ -172,6 +172,16 @@ class DashboardRoutes(unittest.TestCase):
             self.assertEqual(ready.status_code, 503)
             self.assertIsNone(ready.json()["dataset_revision"])
             self.assertFalse(ready.json()["scientific_ready"])
+            self.assertEqual(ready.headers.get("retry-after"), "1")
+
+        with patch.object(live, "TTL", 0), patch.object(
+            live, "get_json", side_effect=self.source("b", fail="heldout")
+        ):
+            with TestClient(api.app) as client:
+                ready = client.get("/readyz")
+                self.assertEqual(ready.headers.get("retry-after"), "1")
+                obs = client.get("/api/v1/observatory")
+                self.assertIsNone(obs.headers.get("retry-after"))
 
 
 if __name__ == "__main__":
