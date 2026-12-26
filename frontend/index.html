@@ -227,10 +227,20 @@ document.getElementById('reset').addEventListener('click', () => selectStation('
 // Readiness is rendered only when both responses carry the exact same
 // dataset_revision and the exact same readback_at token. A fleet refresh,
 // a paired HTTP 200, or a matching revision is never scientific approval.
-const verifiedRevision = value => typeof value === 'string' && /^[a-f0-9]{40}$/.test(value);
+const verifiedRevision = value => typeof value === 'string' && /^[a-f0-9]{40}$/.test(value) && value !== '0'.repeat(40);
 const verifiedDigest = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
-const verifiedReadback = value => typeof value === 'string' && value.length >= 20 && value.length <= 40 &&
-  /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|\+00:00)$/.test(value) && Number.isFinite(Date.parse(value));
+const verifiedReadback = value => {
+  if (typeof value !== 'string' || value.length < 20 || value.length > 40 ||
+      !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|\+00:00)$/.test(value) ||
+      value.startsWith('0000')) return false;
+  const parsed = new Date(value);
+  // Date.parse normalizes impossible calendar dates and 24:00; require the
+  // actual UTC calendar fields to round trip instead of accepting a rollover.
+  return Number.isFinite(parsed.getTime()) &&
+    parsed.toISOString().slice(0, 19) === value.slice(0, 19);
+};
+const freshPublicReadback = value =>
+  value === 'PUBLIC_DATASET_READBACK' || value === 'RECENT_READBACK_CACHE';
 
 function witnessCountLabel(value) {
   // null/undefined is unknown evidence, not a measured empty series.
@@ -295,14 +305,31 @@ function evaluateReadinessPair(observatory, readiness) {
   if (status !== 200) {
     return {...unknown, reason: 'READINESS_HTTP_' + String(status), needsReread: false};
   }
-  if (body.public_dataset && body.public_dataset !== 'READABLE') {
+  // HTTP success and matching identity do not prove the backend's actual
+  // readiness predicate. Both responses must describe an admitted fresh
+  // public readback. One may describe the newly fetched readback and the
+  // other its recent cache, provided the identity still matches.
+  if (body.public_dataset !== 'READABLE' ||
+      !freshPublicReadback(body.source_state) ||
+      !freshPublicReadback(observatory.source_state)) {
     return {
       paired: true,
       needsReread: false,
       readinessLabel: 'Not ready / degraded (HTTP 200 without readable source)',
       scientificLabel: 'UNKNOWN',
-      instrumentLabel: instrumentLabel(body.wetlab_instrument),
+      instrumentLabel: 'UNKNOWN',
       reason: 'SOURCE_NOT_READABLE'
+    };
+  }
+  if (body.producer_telemetry_state !== 'FRESH' ||
+      observatory.producer_telemetry_state !== 'FRESH') {
+    return {
+      paired: true,
+      needsReread: false,
+      readinessLabel: 'Not ready / degraded (HTTP 200 without fresh producer telemetry)',
+      scientificLabel: 'UNKNOWN',
+      instrumentLabel: 'UNKNOWN',
+      reason: 'PRODUCER_NOT_FRESH'
     };
   }
   return {
@@ -316,7 +343,9 @@ function evaluateReadinessPair(observatory, readiness) {
 }
 
 function instrumentLabel(value) {
-  return typeof value === 'string' && /^[A-Z_]{2,54}$/.test(value) ? value.replaceAll('_', ' ').toLowerCase() : 'UNKNOWN';
+  // This public read-only surface does not connect a wet-lab instrument.
+  // An unexpected positive claim is not instrument evidence.
+  return value === 'NOT_CONNECTED' ? 'not connected' : 'UNKNOWN';
 }
 
 function renderEvidenceSummary(observatory, readiness, scene, decision) {
@@ -325,7 +354,7 @@ function renderEvidenceSummary(observatory, readiness, scene, decision) {
   const verdict = decision || evaluateReadinessPair(observatory, readiness);
   const tag = value => typeof value === 'string' && /^[A-Z0-9_]{2,54}$/.test(value) ? value.replaceAll('_', ' ').toLowerCase() : unknown;
   const integer = value => Number.isSafeInteger(value) && value >= 0 ? String(value) : unknown;
-  const bool = value => typeof value === 'boolean' ? (value ? 'Yes' : 'No') : unknown;
+  const labLabel = value => value === false ? 'No' : unknown;
   const date = value => typeof value === 'string' && /^\d{4}-\d\d-\d\dT/.test(value) && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString().replace('T', ' ').replace(/\.\d{3}Z$/, ' UTC') : unknown;
   const rows = [
     ['Scene revision', scene && verifiedRevision(scene.sourceSha) ? scene.sourceSha : unknown],
@@ -340,7 +369,7 @@ function renderEvidenceSummary(observatory, readiness, scene, decision) {
     ['Witness records', witnessCountLabel(o.witness_records)],
     ['Witness verdict', tag(o.witness_series_status)],
     ['Held-out verdict', tag(o.heldout_verdict)],
-    ['Lab verification', bool(o.independent_lab_verified)],
+    ['Lab verification', labLabel(o.independent_lab_verified)],
     ['Readiness', verdict.readinessLabel],
     ['Scientific readiness', verdict.scientificLabel],
     ['Wet-lab instrument', verdict.paired ? verdict.instrumentLabel : unknown]
@@ -385,8 +414,8 @@ function displayEvidence() {
 async function readRuntime(path, acceptHold) {
   try {
     const response = await fetch(path, {credentials:'omit', cache:'no-store', redirect:'error', signal:AbortSignal.timeout(7500)});
-    const type = response.headers.get('content-type') || '';
-    if (!(response.ok || (acceptHold && response.status === 503)) || !type.includes('application/json')) {
+    const type = (response.headers.get('content-type') || '').split(';', 1)[0].trim().toLowerCase();
+    if (!(response.status === 200 || (acceptHold && response.status === 503)) || type !== 'application/json') {
       return {ok:false, status:response.status, body:null, timedOut:false};
     }
     let body;
@@ -437,8 +466,12 @@ async function checkRuntime() {
     statusNode.dataset.rereads = String(rereads);
     if (decision.reason === 'HTTP_503_NOT_READY') {
       statusNode.textContent = 'Observatory API reachable. Readiness is not ready / degraded (HTTP 503).';
-    } else if (decision.paired && pair.health.status === 200) {
+    } else if (decision.reason === 'PAIRED') {
       statusNode.textContent = 'Observatory API reachable. Readiness paired to this dataset revision and readback token (HTTP 200). Not scientific approval.';
+    } else if (decision.paired && pair.health.status === 200) {
+      statusNode.textContent = decision.reason === 'PRODUCER_NOT_FRESH' ?
+        'Observatory API reachable but not ready / degraded (HTTP 200). Fresh producer data could not be confirmed.' :
+        'Observatory API reachable but not ready / degraded (HTTP 200). A readable public dataset could not be confirmed.';
     } else {
       statusNode.textContent = 'Observatory API reachable. Readiness UNKNOWN' +
         (decision.reason ? ' (' + decision.reason.replaceAll('_', ' ').toLowerCase() + ')' : '') + '.';
