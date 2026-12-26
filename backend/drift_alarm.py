@@ -3,31 +3,55 @@
 
 Per labeled evaluation rung, compares the abstention rate over a caller-
 supplied baseline window of Bernoulli abstention indicators against a
-caller-supplied current window. alarm = |current_rate - baseline_rate|
-> sigma / sqrt(n) where sigma is the baseline SAMPLE standard deviation
-(ddof=1) of the abstention indicators and n is the current window size.
+caller-supplied current window with a pooled two-proportion z-test:
+
+    p_hat = (x0 + x1) / (n0 + n1)
+    SE    = sqrt(p_hat * (1 - p_hat) * (1/n0 + 1/n1))
+    z     = (p1 - p0) / SE
+    p     = 2 * (1 - Phi(|z|))            (two-sided)
+
+Because one evaluate() call tests several rungs at once, the per-rung
+p-values are adjusted with the Holm step-down procedure at family-wise
+alpha = ALPHA (default 0.05). The family size m is the number of rungs
+submitted in the call (predeclared by the caller), never reduced after
+seeing results; UNAVAILABLE rungs stay in m, which is conservative. The
+OK rungs are ordered by ascending p-value (ties keep input order); the
+j-th (1-based) is rejected, i.e. alarms, only if every earlier one was
+rejected and p_(j) <= ALPHA / (m - j + 1). Testing stops at the first
+non-rejection. With m = 1 this is the plain two-sided 5% z-test.
+
 If either window carries an explicit per-observation weight, weights are
-used as frequency counts over the Bernoulli indicators: the weighted
-sample standard deviation uses the unbiased frequency-count correction
-(sum(weights) - 1 denominator). Unweighted windows are weight 1 each.
+used as frequency counts: x and n are weighted counts. The legacy
+"sigma" (baseline sample standard deviation, ddof=1, unbiased
+frequency-count correction) and "band" (sigma / sqrt(current_n)) fields
+are still reported for compatibility, but they no longer decide the
+alarm.
 
 SOFTWARE. Pure deterministic math on caller-reviewed windows only. No
-scores are produced: outputs are counts, rates, band values, digests,
-and alarm decisions only. No files, network, clock, generation, or GPU
-job is touched. Unsigned, advisory, never promotes. Fail-closed:
-insufficient baseline data (fewer than two baseline observations, or
-fewer than two effective frequency-count observations) yields an
-UNAVAILABLE verdict for that rung and never a guessed rate; zero
-denominators are rejected with machine reason codes; non-finite values
-are rejected before any dict construction; any invalid rung rejects the
-whole call atomically with a machine reason code. UNAVAILABLE rungs
-carry no alarm verdict and never count toward the synthetic-shift
-order-pass criterion; pass requires at least one OK rung with alarm
-True and zero OK rungs with alarm False.
+scores are produced: outputs are counts, rates, band values, test
+statistics, digests, and alarm decisions only. No files, network, clock,
+generation, or GPU job is touched. Unsigned, advisory, never promotes.
+Fail-closed: insufficient baseline data (fewer than two baseline
+observations, or fewer than two effective frequency-count observations)
+yields an UNAVAILABLE verdict for that rung and never a guessed rate;
+a pooled proportion of exactly 0 or 1 (zero pooled variance, z undefined)
+is UNAVAILABLE with ZERO_POOLED_VARIANCE; zero denominators are rejected
+with machine reason codes; non-finite values are rejected before any
+dict construction; any invalid rung rejects the whole call atomically
+with a machine reason code. UNAVAILABLE rungs carry no alarm verdict and
+never count toward the synthetic-shift order-pass criterion; pass
+requires at least one OK rung with alarm True and zero OK rungs with
+alarm False.
+
+Limits: the normal approximation is not exact for small samples; the
+alarm does not establish drift cause, calibration, or safety; repeated
+monitoring across separate calls (anytime looks) is not corrected here.
 
 Order X3 (LAP115 final unified queue order 7): X3 / szl-observatory /
 Deploy drift alarm: abstention-rate delta > sigma/sqrt(n) per rung /
 Alarm fires on synthetic shift injection / 10h / Rollback: drop alarm.
+The decision rule was later replaced by the pooled two-proportion
+z-test with Holm correction described above.
 Integration (owner-gated, not wired here): an owner-approved harness
 would import backend.drift_alarm, feed reviewed baseline/current
 windows per rung, and act on the returned alarm decisions. This module
@@ -64,6 +88,9 @@ MAX_NOTES_LEN = 512
 MAX_TOTAL_WEIGHT = 1_000_000_000
 
 GENESIS_DIGEST = "0" * 64
+
+ALPHA = 0.05  # family-wise significance level for the Holm-corrected z-test
+TEST_NAME = "pooled_two_proportion_z_holm"
 
 # Mirrors backend/validate.py and backend/abstention_refusal_split.py
 # secret rejection; notes are checked with these patterns BEFORE any
@@ -263,8 +290,7 @@ def _band(baseline_stats, current_stats):
     sigma = math.sqrt(variance)
     band = sigma / math.sqrt(cur_n)
     absolute_delta = abs(delta)
-    alarm = bool(absolute_delta > band)
-    return {
+    body = {
         "status": "OK",
         "reason_codes": [],
         "baseline_abstentions": base_ones,
@@ -277,8 +303,56 @@ def _band(baseline_stats, current_stats):
         "absolute_rate_delta": absolute_delta,
         "sigma": sigma,
         "band": band,
-        "alarm": alarm,
+        "alarm": None,
     }
+    pooled = (base_ones + cur_ones) / (base_n + cur_n)
+    se_squared = pooled * (1.0 - pooled) * (1.0 / base_n + 1.0 / cur_n)
+    if pooled <= 0.0 or pooled >= 1.0 or se_squared <= 0.0:
+        # z is undefined when every observation in both windows is equal.
+        body.update({
+            "status": "UNAVAILABLE",
+            "reason_codes": ["ZERO_POOLED_VARIANCE"],
+            "z_statistic": None,
+            "p_value": None,
+        })
+        return body
+    z = delta / math.sqrt(se_squared)
+    p_value = math.erfc(abs(z) / math.sqrt(2.0))  # 2 * (1 - Phi(|z|))
+    body.update({
+        "pooled_rate": pooled,
+        "standard_error": math.sqrt(se_squared),
+        "z_statistic": z,
+        "p_value": min(1.0, p_value),
+    })
+    return body
+
+
+def _holm(bodies, family_size, alpha=ALPHA):
+    """Holm step-down decisions over the OK rung bodies, in place.
+
+    family_size is the predeclared number of submitted rungs. Returns
+    nothing; sets alarm, holm_rank and holm_threshold on each OK body."""
+    tested = [(body["p_value"], index) for index, body in enumerate(bodies)
+              if body["status"] == "OK"]
+    tested.sort()
+    still_rejecting = True
+    for position, (p_value, index) in enumerate(tested, start=1):
+        threshold = alpha / (family_size - position + 1)
+        if still_rejecting and p_value <= threshold:
+            alarm = True
+        else:
+            alarm = False
+            still_rejecting = False
+        bodies[index]["alarm"] = alarm
+        bodies[index]["holm_rank"] = position
+        bodies[index]["holm_threshold"] = threshold
+    for body in bodies:
+        if body["status"] != "OK":
+            body["holm_rank"] = None
+            body["holm_threshold"] = None
+        body["multiplicity_m"] = family_size
+        body["alpha"] = alpha
+        body["test"] = TEST_NAME
 
 
 def evaluate(rungs, synthetic_shift: bool = False) -> dict:
@@ -318,6 +392,8 @@ def _evaluate(rungs, synthetic_shift):
     records = []
     prior = GENESIS_DIGEST
     counts = {"OK": 0, "UNAVAILABLE": 0, "ALARM": 0}
+    bodies = []
+    pending = []
 
     for rung in rungs:
         if type(rung) is not dict:
@@ -369,7 +445,12 @@ def _evaluate(rungs, synthetic_shift):
                                     "weight": item["weight"]})
             current = _window({"abstentions": shifted}, "CURRENT")
 
-        body = _band(baseline, current)
+        bodies.append(_band(baseline, current))
+        pending.append((ident, reviewer, notes))
+
+    _holm(bodies, len(rungs))
+
+    for body, (ident, reviewer, notes) in zip(bodies, pending):
         counts[body["status"]] += 1
         if body["alarm"] is True:
             counts["ALARM"] += 1
@@ -398,7 +479,7 @@ def self_digest() -> str:
         "schema": SCHEMA,
         "event_schema": EVENT_SCHEMA,
         "genesis_digest": GENESIS_DIGEST,
-        "band": "absolute_rate_delta > baseline_sample_sigma/sqrt(current_n)",
+        "band": "pooled two-proportion z-test, two-sided, Holm step-down across submitted rungs at family-wise alpha 0.05",
         "measurement": "LOCAL_MEASUREMENT",
     }
     return hashlib.sha3_256(_canonical(material).encode("utf-8")).hexdigest()

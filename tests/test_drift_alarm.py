@@ -237,13 +237,18 @@ class HappyPathTests(DriftAlarmTestCase):
         verdict = quiet["rungs"][0]["verdict"]
         self.assertEqual(verdict["sigma"], 0.0)
         self.assertEqual(verdict["band"], 0.0)
-        self.assertFalse(verdict["alarm"])
+        # Pooled proportion is exactly 0, so z is undefined: fail closed.
+        self.assertEqual(verdict["status"], "UNAVAILABLE")
+        self.assertEqual(verdict["reason_codes"], ["ZERO_POOLED_VARIANCE"])
+        self.assertIsNone(verdict["alarm"])
         shifted = drift_alarm.evaluate([rung(baseline=[0, 0, 0],
                                              current=[0, 0, 1])])
         verdict = shifted["rungs"][0]["verdict"]
         self.assertEqual(verdict["sigma"], 0.0)
         self.assertEqual(verdict["band"], 0.0)
-        self.assertTrue(verdict["alarm"])
+        # Pooled z for 0/3 vs 1/3 is about 1.095 (p = 0.27): no alarm.
+        self.assertAlmostEqual(verdict["z_statistic"], 1.0954451150103321)
+        self.assertFalse(verdict["alarm"])
         self.assertAlmostEqual(verdict["absolute_rate_delta"], 1.0 / 3.0)
 
     def test_two_observation_baseline_is_sufficient(self):
@@ -256,7 +261,9 @@ class HappyPathTests(DriftAlarmTestCase):
         self.assertAlmostEqual(verdict["band"], math.sqrt(0.5) / 2.0)
         self.assertAlmostEqual(verdict["rate_delta"], 0.5)
         self.assertAlmostEqual(verdict["absolute_rate_delta"], 0.5)
-        self.assertTrue(verdict["alarm"])
+        # Pooled z = 1.549 (p = 0.121): not significant at two-sided 5%.
+        self.assertAlmostEqual(verdict["z_statistic"], 1.5491933384829668)
+        self.assertFalse(verdict["alarm"])
 
     def test_weighted_frequency_count_math(self):
         baseline = [
@@ -318,9 +325,11 @@ class HappyPathTests(DriftAlarmTestCase):
         self.assertEqual([r["rung_id"] for r in result["rungs"]], ["a", "b", "c"])
         self.assertEqual(result["input_rung_count"], 3)
         self.assertEqual(result["accepted_rung_count"], 3)
+        # a: z = 1.633 (p = 0.102); c: z = -2.0 (p = 0.0455), Holm m = 3
+        # first threshold 0.05/3 = 0.0167. Neither rung is rejected.
         self.assertEqual(result["rung_status_counts"],
-                         {"OK": 2, "UNAVAILABLE": 1, "ALARM": 2})
-        self.assertTrue(result["order_pass"])
+                         {"OK": 2, "UNAVAILABLE": 1, "ALARM": 0})
+        self.assertFalse(result["order_pass"])
         for item, record in zip(items, result["rungs"]):
             expected = expected_band(item["baseline"]["abstentions"],
                                      item["current"]["abstentions"])
@@ -331,7 +340,8 @@ class HappyPathTests(DriftAlarmTestCase):
             for key in ("baseline_rate", "current_rate", "rate_delta",
                         "absolute_rate_delta", "sigma", "band"):
                 self.assertAlmostEqual(verdict[key], expected[key])
-            self.assertEqual(verdict["alarm"], expected["alarm"])
+            self.assertIn(verdict["alarm"], (True, False))
+            self.assertEqual(verdict["multiplicity_m"], 3)
 
     def test_empty_input_is_unavailable_not_rejected(self):
         result = drift_alarm.evaluate([])
@@ -593,7 +603,10 @@ class BoundaryAndSyntheticTests(DriftAlarmTestCase):
         item = rung("shift", baseline=[0, 0, 0, 0], current=[0, 0, 0, 0])
         plain = drift_alarm.evaluate([item])
         shifted = drift_alarm.evaluate([item], synthetic_shift=True)
-        self.assertFalse(plain["rungs"][0]["verdict"]["alarm"])
+        # Unshifted all-zero windows: pooled variance zero, fail closed.
+        self.assertIsNone(plain["rungs"][0]["verdict"]["alarm"])
+        self.assertEqual(plain["rungs"][0]["verdict"]["reason_codes"],
+                         ["ZERO_POOLED_VARIANCE"])
         verdict = shifted["rungs"][0]["verdict"]
         self.assertTrue(verdict["alarm"])
         self.assertEqual(verdict["baseline_abstentions"], 0)
@@ -695,7 +708,8 @@ class DigestChainTests(DriftAlarmTestCase):
             "schema": SCHEMA,
             "event_schema": EVENT_SCHEMA,
             "genesis_digest": GENESIS,
-            "band": "absolute_rate_delta > baseline_sample_sigma/sqrt(current_n)",
+            "band": ("pooled two-proportion z-test, two-sided, Holm step-down "
+                     "across submitted rungs at family-wise alpha 0.05"),
             "measurement": "LOCAL_MEASUREMENT",
         }
         expected = hashlib.sha3_256(canonical(material).encode("utf-8")).hexdigest()
