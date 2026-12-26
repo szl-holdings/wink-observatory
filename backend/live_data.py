@@ -368,6 +368,19 @@ def research() -> dict:
         return {"state": "UNAVAILABLE", "provider": "Europe PMC",
                 "retrieved_at": None, "papers": []}
 
+def content_digest(doc) -> str | None:
+    """SHA-256 of canonical JSON for one validated scientific document.
+
+    This identifies protocol/eval content. It is not the fleet dataset
+    revision and it is not a witness signature or scientific approval.
+    """
+    if not isinstance(doc, dict) or not doc:
+        return None
+    raw = json.dumps(doc, sort_keys=True, separators=(",", ":"),
+                     ensure_ascii=False, allow_nan=False).encode()
+    return hashlib.sha256(raw).hexdigest()
+
+
 def summary(s: dict) -> dict:
     docs = s.get("docs") or {}
     fleet, protocol = docs.get("fleet") or {}, docs.get("protocol") or {}
@@ -398,6 +411,11 @@ def summary(s: dict) -> dict:
                                 if isinstance(witness.get("records"), list) else None),
             "protocol_frozen": (protocol.get("freeze") or {}).get("frozen"),
             "heldout_verdict": heldout.get("overall_verdict", "UNAVAILABLE"),
+            "protocol_digest": content_digest(protocol),
+            "heldout_digest": content_digest(heldout),
+            "bench_digest": content_digest(docs.get("bench")),
+            "witness_series_status": (witness.get("series_status")
+                                      if isinstance(witness.get("series_status"), str) else None),
             "wetlab_instrument_state": "NOT_CONNECTED", "signature_verified": False,
             "independent_lab_verified": False,
             "claim": "Public source readback, not experimental measurements"}

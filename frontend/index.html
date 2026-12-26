@@ -82,6 +82,14 @@
   }
   @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
 
+
+  .skip-link{position:absolute;left:12px;top:-48px;z-index:40;background:#f4ca78;color:#0a1317;padding:8px 12px;border-radius:4px;font-weight:700}
+  .skip-link:focus{top:12px}
+  #noWebglFallback{position:relative;z-index:13;margin:12px;padding:14px 16px;max-width:42rem}
+  #noWebglFallback h2{margin:0 0 8px;font-size:18px}
+  #readout dd[data-state="unknown"]{color:#f4ca78}
+  @media(max-width:820px),(max-height:560px){#noWebglFallback{margin:12px}}
+  @media(prefers-reduced-motion:reduce){#scanline{display:none}}
   [hidden]{display:none!important}
   #tools button:disabled{color:#81918d;cursor:default}
 </style>
@@ -91,6 +99,7 @@
   <link rel="stylesheet" href="./szl-holo-v2.css" data-szl-holo-space-asset="style-v2" />
 </head>
 <body>
+<a class="skip-link" href="#evidencePanel">Skip to evidence and sources</a>
 <header class="hud" id="topbar">
   <h1 id="brand">WINK Observatory<small>SZL HOLDINGS · PUBLIC EVIDENCE</small></h1>
   <div id="feedHead"><span class="badge cached" id="feedBadge">BOOT</span><span id="feedTime">Checking the public snapshot…</span></div>
@@ -121,6 +130,16 @@
   <p>The authors credit Leonard with investigation and data curation, Vidal-Gadea with conceptualization and funding acquisition, and both with methodology.</p><a href="https://doi.org/10.17912/micropub.biology.000377">Read the paper</a> · <a href="https://doi.org/10.22002/D1.1909">View the published movies</a><p>SZL built this public compute visualization. Its geometry is illustrative.</p></details>
   <div id="legend" aria-label="Fleet node colors"><span class="dot" style="background:#00ff9d"></span>Running &nbsp; <span class="dot" style="background:#4da6ff"></span>Parked/complete &nbsp; <span class="dot" style="background:#ffb400"></span>Degraded &nbsp; <span class="dot" style="background:#ff5d5d"></span>Stopped &nbsp; <span class="dot" style="background:#8b92a5"></span>Not found</div>
 </div></details>
+<section id="noWebglFallback" class="panel" hidden aria-labelledby="noWebglTitle">
+  <h2 id="noWebglTitle">3D view unavailable</h2>
+  <p>This browser did not start WebGL. The public evidence, fleet groups, protocol and archived receipts remain available as text.</p>
+  <ul>
+    <li><a href="#evidencePanel">Evidence and sources</a></li>
+    <li><a href="#fleetDetails">Inspect a fleet group</a></li>
+    <li><a href="#protoPanel">Protocol status</a></li>
+    <li><a href="#batteryPanel">Historical held-out receipt</a></li>
+  </ul>
+</section>
 <p class="graphicError" id="graphicError" hidden></p>
 <noscript><p class="graphicError">Enable JavaScript for the 3D view. The public dataset, source code, paper, and movies are available under Evidence and sources.</p></noscript>
 <div id="tooltip"></div>
@@ -187,24 +206,149 @@ function selectStation(name) {
 for (const button of document.querySelectorAll('#navBtns button')) {
   button.addEventListener('click', () => selectStation(button.dataset.v));
 }
+document.getElementById('navBtns').addEventListener('keydown', event => {
+  const buttons = [...document.querySelectorAll('#navBtns button')];
+  const index = buttons.indexOf(document.activeElement);
+  if (index < 0) return;
+  let next = null;
+  if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = (index + 1) % buttons.length;
+  if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = (index - 1 + buttons.length) % buttons.length;
+  if (event.key === 'Home') next = 0;
+  if (event.key === 'End') next = buttons.length - 1;
+  if (next === null) return;
+  event.preventDefault();
+  buttons[next].focus();
+  selectStation(buttons[next].dataset.v);
+});
 document.getElementById('reset').addEventListener('click', () => selectStation('overview'));
 
+// BEGIN revision-coherence
+// Strict pairing between /api/v1/observatory and /readyz.
+// Readiness is rendered only when both responses carry the exact same
+// dataset_revision and the exact same readback_at token. A fleet refresh,
+// a paired HTTP 200, or a matching revision is never scientific approval.
 const verifiedRevision = value => typeof value === 'string' && /^[a-f0-9]{40}$/.test(value);
-function renderEvidenceSummary(observatory, readiness) {
-  const unknown = 'Unknown';
-  const o = observatory || {}, r = readiness || {};
-  const tag = value => typeof value === 'string' && /^[A-Z_]{2,54}$/.test(value) ? value.replaceAll('_',' ').toLowerCase() : unknown;
+const verifiedDigest = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+const verifiedReadback = value => typeof value === 'string' && value.length >= 20 && value.length <= 40 &&
+  /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|\+00:00)$/.test(value) && Number.isFinite(Date.parse(value));
+
+function witnessCountLabel(value) {
+  // null/undefined is unknown evidence, not a measured empty series.
+  if (value === null || value === undefined) return 'Unknown / unavailable';
+  if (Number.isSafeInteger(value) && value >= 0) return String(value);
+  return 'Unknown / unavailable';
+}
+
+function scientificReadinessLabel(paired, status, value) {
+  if (!paired || status !== 200) return 'UNKNOWN';
+  if (value === false) return 'No';
+  // Public fleet readback cannot grant scientific approval, even if a
+  // payload claims scientific_ready=true.
+  return 'HOLD';
+}
+
+function evaluateReadinessPair(observatory, readiness) {
+  const unknown = {
+    paired: false,
+    needsReread: true,
+    readinessLabel: 'UNKNOWN',
+    scientificLabel: 'UNKNOWN',
+    instrumentLabel: 'UNKNOWN',
+    reason: 'UNPAIRED'
+  };
+  if (!observatory || typeof observatory !== 'object' || Array.isArray(observatory) ||
+      observatory.schema !== 'wink.observatory.public-evidence/v1') {
+    return {...unknown, reason: 'OBSERVATORY_MALFORMED', needsReread: true};
+  }
+  if (!readiness || typeof readiness !== 'object' || !readiness.body ||
+      typeof readiness.body !== 'object' || Array.isArray(readiness.body)) {
+    return {...unknown, reason: readiness && readiness.timedOut ? 'READINESS_TIMEOUT' : 'READINESS_UNAVAILABLE'};
+  }
+  const body = readiness.body;
+  const status = readiness.status;
+  const obsRev = observatory.dataset_revision;
+  const readyRev = body.dataset_revision;
+  const obsToken = observatory.readback_at;
+  const readyToken = body.readback_at;
+  const revisionsOk = verifiedRevision(obsRev) && verifiedRevision(readyRev);
+  const tokensOk = verifiedReadback(obsToken) && verifiedReadback(readyToken);
+  const sameRevision = revisionsOk && obsRev === readyRev;
+  const sameToken = tokensOk && obsToken === readyToken;
+  if (!revisionsOk || !tokensOk || !sameRevision || !sameToken) {
+    let reason = 'MISMATCH';
+    if (!revisionsOk || !tokensOk) reason = 'MALFORMED_IDENTITY';
+    else if (!sameRevision && sameToken) reason = 'REVISION_MISMATCH';
+    else if (sameRevision && !sameToken) reason = 'READBACK_TOKEN_MISMATCH';
+    else reason = 'REVISION_AND_TOKEN_MISMATCH';
+    return {...unknown, reason};
+  }
+  if (status === 503) {
+    return {
+      paired: true,
+      needsReread: false,
+      readinessLabel: 'Not ready / degraded (HTTP 503)',
+      scientificLabel: scientificReadinessLabel(true, 503, body.scientific_ready),
+      instrumentLabel: instrumentLabel(body.wetlab_instrument),
+      reason: 'HTTP_503_NOT_READY'
+    };
+  }
+  if (status !== 200) {
+    return {...unknown, reason: 'READINESS_HTTP_' + String(status), needsReread: false};
+  }
+  if (body.public_dataset && body.public_dataset !== 'READABLE') {
+    return {
+      paired: true,
+      needsReread: false,
+      readinessLabel: 'Not ready / degraded (HTTP 200 without readable source)',
+      scientificLabel: 'UNKNOWN',
+      instrumentLabel: instrumentLabel(body.wetlab_instrument),
+      reason: 'SOURCE_NOT_READABLE'
+    };
+  }
+  return {
+    paired: true,
+    needsReread: false,
+    readinessLabel: 'Paired readback (HTTP 200). Not scientific approval.',
+    scientificLabel: scientificReadinessLabel(true, 200, body.scientific_ready),
+    instrumentLabel: instrumentLabel(body.wetlab_instrument),
+    reason: 'PAIRED'
+  };
+}
+
+function instrumentLabel(value) {
+  return typeof value === 'string' && /^[A-Z_]{2,54}$/.test(value) ? value.replaceAll('_', ' ').toLowerCase() : 'UNKNOWN';
+}
+
+function renderEvidenceSummary(observatory, readiness, scene, decision) {
+  const unknown = 'UNKNOWN';
+  const o = observatory && typeof observatory === 'object' ? observatory : {};
+  const verdict = decision || evaluateReadinessPair(observatory, readiness);
+  const tag = value => typeof value === 'string' && /^[A-Z0-9_]{2,54}$/.test(value) ? value.replaceAll('_', ' ').toLowerCase() : unknown;
   const integer = value => Number.isSafeInteger(value) && value >= 0 ? String(value) : unknown;
   const bool = value => typeof value === 'boolean' ? (value ? 'Yes' : 'No') : unknown;
-  const date = value => typeof value === 'string' && /^\d{4}-\d\d-\d\dT/.test(value) && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString().replace('T',' ').replace(/\.\d{3}Z$/,' UTC') : unknown;
-  return [
-    ['Dataset revision', verifiedRevision(o.dataset_revision) ? o.dataset_revision : unknown],
-    ['Producer snapshot', date(o.source_snapshot_at)], ['Producer state', tag(o.producer_telemetry_state)],
-    ['Groups itemized', integer(o.operator_itemized)], ['Witness records', integer(o.witness_records)],
-    ['Lab verification', bool(o.independent_lab_verified)], ['Scientific readiness', bool(r.scientific_ready)],
-    ['Wet-lab instrument', tag(r.wetlab_instrument)]
+  const date = value => typeof value === 'string' && /^\d{4}-\d\d-\d\dT/.test(value) && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString().replace('T', ' ').replace(/\.\d{3}Z$/, ' UTC') : unknown;
+  const rows = [
+    ['Scene revision', scene && verifiedRevision(scene.sourceSha) ? scene.sourceSha : unknown],
+    ['Fleet dataset revision', verifiedRevision(o.dataset_revision) ? o.dataset_revision : unknown],
+    ['Fleet readback token', verifiedReadback(o.readback_at) ? o.readback_at : unknown],
+    ['Fleet producer snapshot', date(o.source_snapshot_at)],
+    ['Producer state', tag(o.producer_telemetry_state)],
+    ['Groups itemized', integer(o.operator_itemized)],
+    ['Protocol content digest', verifiedDigest(o.protocol_digest) ? o.protocol_digest : unknown],
+    ['Held-out eval digest', verifiedDigest(o.heldout_digest) ? o.heldout_digest : unknown],
+    ['Benchmark eval digest', verifiedDigest(o.bench_digest) ? o.bench_digest : unknown],
+    ['Witness records', witnessCountLabel(o.witness_records)],
+    ['Witness verdict', tag(o.witness_series_status)],
+    ['Held-out verdict', tag(o.heldout_verdict)],
+    ['Lab verification', bool(o.independent_lab_verified)],
+    ['Readiness', verdict.readinessLabel],
+    ['Scientific readiness', verdict.scientificLabel],
+    ['Wet-lab instrument', verdict.paired ? verdict.instrumentLabel : unknown]
   ];
+  return rows;
 }
+// END revision-coherence
+
 function showReadout(rows) {
   readout.replaceChildren();
   for (const [label,value] of rows) {
@@ -219,42 +363,106 @@ function displayEvidence() {
     link.textContent = 'Inspect the scene’s pinned dataset';
   }
   if (runtime) {
-    const rows = renderEvidenceSummary(runtime.observatory,runtime.readiness);
-    if (lastApproved && runtime.observatory.dataset_revision !== lastApproved.sourceSha) rows.push(['Scene revision',lastApproved.sourceSha]);
+    const rows = renderEvidenceSummary(runtime.observatory, runtime.readiness, lastApproved, runtime.decision);
     showReadout(rows); return;
   }
   if (lastApproved) {
-    showReadout([['Scene revision',lastApproved.sourceSha],['Producer snapshot',lastApproved.sourceTimestamp],
-      ['Groups itemized',String(lastApproved.fleet.groups.length)],['Witness records',String(lastApproved.witness.records.length)]]);
+    const witnesses = lastApproved.witness && Array.isArray(lastApproved.witness.records) ?
+      lastApproved.witness.records.length : null;
+    showReadout([['Scene revision', lastApproved.sourceSha],
+      ['Fleet dataset revision', 'UNKNOWN'],
+      ['Fleet producer snapshot', lastApproved.sourceTimestamp],
+      ['Groups itemized', String(lastApproved.fleet.groups.length)],
+      ['Witness records', witnessCountLabel(witnesses)],
+      ['Readiness', 'UNKNOWN'],
+      ['Scientific readiness', 'UNKNOWN'],
+      ['Wet-lab instrument', 'UNKNOWN']]);
   } else {
-    showReadout([['Dataset readback','Unverified'],['Scientific readiness','Unknown']]);
+    showReadout([['Scene revision', 'UNKNOWN'], ['Dataset readback', 'Unverified'],
+      ['Readiness', 'UNKNOWN'], ['Scientific readiness', 'UNKNOWN']]);
   }
 }
 async function readRuntime(path, acceptHold) {
-  const response = await fetch(path, {credentials:'omit',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(7500)});
-  if (!(response.ok || (acceptHold && response.status === 503)) || !(response.headers.get('content-type')||'').includes('application/json')) throw Error('Unavailable');
-  return {body:await response.json(),status:response.status};
+  try {
+    const response = await fetch(path, {credentials:'omit', cache:'no-store', redirect:'error', signal:AbortSignal.timeout(7500)});
+    const type = response.headers.get('content-type') || '';
+    if (!(response.ok || (acceptHold && response.status === 503)) || !type.includes('application/json')) {
+      return {ok:false, status:response.status, body:null, timedOut:false};
+    }
+    let body;
+    try { body = await response.json(); }
+    catch { return {ok:false, status:response.status, body:null, timedOut:false, malformed:true}; }
+    if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+      return {ok:false, status:response.status, body:null, timedOut:false, malformed:true};
+    }
+    return {ok:true, status:response.status, body, timedOut:false};
+  } catch (err) {
+    const timedOut = !!err && (err.name === 'TimeoutError' || err.name === 'AbortError');
+    return {ok:false, status:0, body:null, timedOut};
+  }
+}
+async function readRuntimePair() {
+  const [observed, health] = await Promise.all([
+    readRuntime('/api/v1/observatory', false),
+    readRuntime('/readyz', true)
+  ]);
+  return {observed, health};
 }
 async function checkRuntime() {
+  let rereads = 0;
   try {
-    const [observed, health] = await Promise.allSettled([readRuntime('/api/v1/observatory',false),readRuntime('/readyz',true)]);
-    if (observed.status !== 'fulfilled' || observed.value.body?.schema !== 'wink.observatory.public-evidence/v1') throw Error('Unavailable');
-    const readiness = health.status === 'fulfilled' ? health.value : null;
-    runtime = {observatory:observed.value.body, readiness:readiness?.body};
-    statusNode.textContent = readiness ? 'Observatory API reachable. Readiness returned HTTP '+readiness.status+'.' : 'Observatory API reachable. Readiness unavailable.';
+    let pair = await readRuntimePair();
+    if (!pair.observed.ok || pair.observed.body?.schema !== 'wink.observatory.public-evidence/v1') {
+      // One bounded re-read for a malformed or timed-out observatory response.
+      rereads = 1;
+      pair = await readRuntimePair();
+    }
+    if (!pair.observed.ok || pair.observed.body?.schema !== 'wink.observatory.public-evidence/v1') throw Error('Unavailable');
+    let decision = evaluateReadinessPair(pair.observed.body, pair.health.ok ? pair.health : {status: pair.health.status, body: null, timedOut: pair.health.timedOut});
+    if (decision.needsReread && rereads === 0) {
+      rereads = 1;
+      const again = await readRuntimePair();
+      if (again.observed.ok && again.observed.body?.schema === 'wink.observatory.public-evidence/v1') {
+        pair = again;
+        decision = evaluateReadinessPair(pair.observed.body, pair.health.ok ? pair.health : {status: pair.health.status, body: null, timedOut: pair.health.timedOut});
+      } else {
+        decision = {...decision, paired:false, readinessLabel:'UNKNOWN', scientificLabel:'UNKNOWN', instrumentLabel:'UNKNOWN', reason:'REREAD_MALFORMED'};
+      }
+    }
+    if (decision.needsReread) {
+      decision = {...decision, paired:false, readinessLabel:'UNKNOWN', scientificLabel:'UNKNOWN', instrumentLabel:'UNKNOWN'};
+    }
+    runtime = {observatory: pair.observed.body, readiness: pair.health.ok ? pair.health : null, decision};
+    statusNode.dataset.coherence = decision.reason;
+    statusNode.dataset.rereads = String(rereads);
+    if (decision.reason === 'HTTP_503_NOT_READY') {
+      statusNode.textContent = 'Observatory API reachable. Readiness is not ready / degraded (HTTP 503).';
+    } else if (decision.paired && pair.health.status === 200) {
+      statusNode.textContent = 'Observatory API reachable. Readiness paired to this dataset revision and readback token (HTTP 200). Not scientific approval.';
+    } else {
+      statusNode.textContent = 'Observatory API reachable. Readiness UNKNOWN' +
+        (decision.reason ? ' (' + decision.reason.replaceAll('_', ' ').toLowerCase() + ')' : '') + '.';
+    }
     document.getElementById('dashboardLink').hidden = false;
   } catch {
     runtime = null;
+    statusNode.dataset.coherence = 'UNAVAILABLE';
+    statusNode.dataset.rereads = String(rereads);
     statusNode.textContent = 'This host’s observatory API is unavailable. Scene records below use the public dataset when verified.';
     document.getElementById('dashboardLink').hidden = true;
   }
   displayEvidence();
 }
+
 function graphicsFailure(message) {
   const error = document.getElementById('graphicError');
   error.textContent = message;
   error.hidden = false;
+  const fallback = document.getElementById('noWebglFallback');
+  if (fallback) fallback.hidden = false;
   document.getElementById('motion').disabled = true;
+  document.getElementById('reset').disabled = true;
+  document.body.dataset.webgl = 'unavailable';
 }
 
 

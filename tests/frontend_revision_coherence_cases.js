@@ -1,0 +1,91 @@
+const source = require("fs").readFileSync(process.argv[2], "utf8");
+const fn = new Function(source + "\nreturn {evaluateReadinessPair, renderEvidenceSummary, witnessCountLabel, scientificReadinessLabel};");
+const h = fn();
+const revA = "a".repeat(40);
+const revB = "b".repeat(40);
+const token = "2026-12-26T14:28:34.123456+00:00";
+const newer = "2026-12-26T14:29:10.000001+00:00";
+const older = "2026-12-26T13:00:00.000000+00:00";
+function obs(extra={}) {
+  return {
+    schema: "wink.observatory.public-evidence/v1",
+    dataset_revision: revA,
+    readback_at: token,
+    source_snapshot_at: "2026-12-26T14:20:00+00:00",
+    producer_telemetry_state: "FRESH",
+    operator_itemized: 7,
+    witness_records: 0,
+    witness_series_status: "NOT_STARTED",
+    heldout_verdict: "PUBLISHED_WITH_OPEN_FINDINGS",
+    independent_lab_verified: false,
+    protocol_digest: "c".repeat(64),
+    heldout_digest: "d".repeat(64),
+    bench_digest: "e".repeat(64),
+    ...extra
+  };
+}
+function ready(extra={}, status=200) {
+  return {status, body: {
+    public_dataset: "READABLE",
+    dataset_revision: revA,
+    readback_at: token,
+    scientific_ready: false,
+    wetlab_instrument: "NOT_CONNECTED",
+    ...extra
+  }};
+}
+function row(rows, label) {
+  const found = rows.find(item => item[0] === label);
+  if (!found) throw new Error("missing row " + label);
+  return found[1];
+}
+const failures = [];
+function check(name, cond, detail) {
+  if (!cond) failures.push(name + (detail ? ": " + detail : ""));
+}
+const paired = h.evaluateReadinessPair(obs(), ready());
+check("paired", paired.paired === true && paired.reason === "PAIRED" && paired.needsReread === false, JSON.stringify(paired));
+check("paired science false", paired.scientificLabel === "No", paired.scientificLabel);
+check("paired not approval", paired.readinessLabel.includes("Not scientific approval"), paired.readinessLabel);
+const claimed = h.evaluateReadinessPair(obs(), ready({scientific_ready: true}));
+check("claimed science stays hold", claimed.scientificLabel === "HOLD", claimed.scientificLabel);
+const mismatch = h.evaluateReadinessPair(obs(), ready({dataset_revision: revB}));
+check("mismatch unknown", mismatch.paired === false && mismatch.readinessLabel === "UNKNOWN" && mismatch.scientificLabel === "UNKNOWN" && mismatch.needsReread === true, JSON.stringify(mismatch));
+check("mismatch reason", mismatch.reason === "REVISION_MISMATCH", mismatch.reason);
+const newerDigest = h.evaluateReadinessPair(obs(), ready({dataset_revision: revB, readback_at: newer}));
+check("new digest unknown", newerDigest.readinessLabel === "UNKNOWN" && newerDigest.needsReread === true, JSON.stringify(newerDigest));
+const expired = h.evaluateReadinessPair(obs(), ready({readback_at: older}));
+check("expired token unknown", expired.reason === "READBACK_TOKEN_MISMATCH" && expired.readinessLabel === "UNKNOWN" && expired.scientificLabel === "UNKNOWN", JSON.stringify(expired));
+const malformed = h.evaluateReadinessPair(obs(), {status: 200, body: null});
+check("malformed unknown", malformed.readinessLabel === "UNKNOWN" && malformed.needsReread === true, JSON.stringify(malformed));
+const badIdentity = h.evaluateReadinessPair(obs({dataset_revision: "not-a-revision"}), ready());
+check("malformed identity", badIdentity.reason === "MALFORMED_IDENTITY" && badIdentity.readinessLabel === "UNKNOWN", JSON.stringify(badIdentity));
+const timeout = h.evaluateReadinessPair(obs(), {status: 0, body: null, timedOut: true});
+check("timeout unknown", timeout.reason === "READINESS_TIMEOUT" && timeout.readinessLabel === "UNKNOWN", JSON.stringify(timeout));
+const degraded = h.evaluateReadinessPair(obs(), ready({public_dataset: "UNAVAILABLE", scientific_ready: false}, 503));
+check("503 not success", degraded.readinessLabel.includes("Not ready") && degraded.readinessLabel.includes("503") && !degraded.readinessLabel.includes("Paired readback"), degraded.readinessLabel);
+check("503 science unknown", degraded.scientificLabel === "UNKNOWN", degraded.scientificLabel);
+check("503 no reread", degraded.needsReread === false, String(degraded.needsReread));
+const degradedMismatch = h.evaluateReadinessPair(obs(), ready({dataset_revision: revB}, 503));
+check("503 mismatch unknown", degradedMismatch.readinessLabel === "UNKNOWN" && degradedMismatch.paired === false, JSON.stringify(degradedMismatch));
+check("null witness", h.witnessCountLabel(null) === "Unknown / unavailable");
+check("undefined witness", h.witnessCountLabel(undefined) === "Unknown / unavailable");
+check("zero witness", h.witnessCountLabel(0) === "0");
+check("positive witness", h.witnessCountLabel(4) === "4");
+const rowsNull = h.renderEvidenceSummary(obs({witness_records: null}), ready(), {sourceSha: revB}, paired);
+check("render null witness", row(rowsNull, "Witness records") === "Unknown / unavailable", row(rowsNull, "Witness records"));
+const rowsZero = h.renderEvidenceSummary(obs({witness_records: 0}), ready(), {sourceSha: revA}, paired);
+check("render zero witness", row(rowsZero, "Witness records") === "0", row(rowsZero, "Witness records"));
+check("scene separate", row(rowsNull, "Scene revision") === revB && row(rowsNull, "Fleet dataset revision") === revA);
+check("protocol digest", row(rowsZero, "Protocol content digest") === "c".repeat(64));
+check("eval digest", row(rowsZero, "Held-out eval digest") === "d".repeat(64));
+check("instrument", row(rowsZero, "Wet-lab instrument") === "not connected", row(rowsZero, "Wet-lab instrument"));
+const rowsMismatch = h.renderEvidenceSummary(obs(), ready({dataset_revision: revB}), {sourceSha: revA}, mismatch);
+check("render mismatch readiness", row(rowsMismatch, "Readiness") === "UNKNOWN");
+check("render mismatch science", row(rowsMismatch, "Scientific readiness") === "UNKNOWN");
+check("render mismatch instrument", row(rowsMismatch, "Wet-lab instrument") === "UNKNOWN");
+if (failures.length) {
+  console.error(failures.join("\n"));
+  process.exit(1);
+}
+console.log("coherence helper cases passed");
