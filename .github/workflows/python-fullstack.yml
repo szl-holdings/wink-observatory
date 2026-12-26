@@ -39,6 +39,11 @@ jobs:
         run: |
           python -m pip install --disable-pip-version-check -r requirements.txt
           python -m pip check
+      - name: Dashboard single-flight and deadline route regression (no provider calls)
+        env:
+          GRADIO_ANALYTICS_ENABLED: "False"
+          HF_HUB_DISABLE_TELEMETRY: "1"
+        run: python -B -m unittest discover -s tests -p test_dashboard_availability.py -v
       - name: Boot all-Python UI and ASGI app (no provider calls)
         env:
           GRADIO_ANALYTICS_ENABLED: "False"

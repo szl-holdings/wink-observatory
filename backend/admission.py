@@ -43,7 +43,6 @@ def training_decision(s: dict) -> dict:
     ev = summary(s)
     doc = s.get("docs") or {}
     protocol = doc.get("protocol") or {}
-    witness = doc.get("witness") or {}
     gates = [
         {"id": "public_feed_revision", "state": "PASS" if fresh(s) and
          s.get("dataset_revision") else "HOLD",
@@ -63,6 +62,6 @@ def training_decision(s: dict) -> dict:
             "model_trained": False, "accelerator_allocated": False,
             "scientific_model_qualified": False, "source_revision": ev["dataset_revision"],
             "protocol_frozen": (protocol.get("freeze") or {}).get("frozen"),
-            "witness_records": len(witness.get("records") or []),
+            "witness_records": ev["witness_records"],
             "gates": gates,
             "next_action": "Obtain a licensed and annotated biological dataset, animal-disjoint holdout, explicit GPU budget, owner pins, and reviewed A9/A10 criteria."}
