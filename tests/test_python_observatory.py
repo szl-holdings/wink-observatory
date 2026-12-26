@@ -49,7 +49,7 @@ class PublicEvidenceTests(unittest.TestCase):
     def test_full_public_dataset_revision_pins_each_file_read(self):
         sha="a"*40
         observed=[]
-        def getter(url):
+        def getter(url, *, deadline):
             observed.append(url)
             if url.endswith("/api/datasets/"+live.DATASET):
                 return {"id":live.DATASET,"private":False,"sha":sha}

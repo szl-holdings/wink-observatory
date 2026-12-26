@@ -12,14 +12,16 @@ URL = "https://huggingface.co/api/datasets/" + live_data.DATASET
 
 class LiveDataFramingTests(unittest.TestCase):
     def fetch(self, wire):
+        stream = io.BytesIO(wire)
         sock = Mock()
-        sock.makefile.return_value = io.BytesIO(wire)
-        response = http.client.HTTPResponse(sock, method="GET")
-        response.begin()
-        response.url = URL
-        opener = Mock()
-        opener.open.return_value = response
-        with patch.object(live_data, "build_opener", return_value=opener):
+        def recv_into(buffer):
+            chunk = stream.read(len(buffer))
+            buffer[:len(chunk)] = chunk
+            return len(chunk)
+        sock.recv_into.side_effect = recv_into
+        sock.__enter__ = Mock(return_value=sock)
+        sock.__exit__ = Mock(return_value=False)
+        with patch.object(live_data, "connect_tls", return_value=sock):
             return live_data.get_json(URL)
 
     def test_truncated_fixed_length_rejected(self):

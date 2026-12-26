@@ -42,6 +42,7 @@ def readyz():
     return JSONResponse(status_code=200 if readable and telemetry == "FRESH" else 503,
                         content={"public_dataset":"READABLE" if readable else "UNAVAILABLE",
                                  "source_state":s["source_state"],"producer_telemetry_state":telemetry,"scientific_ready":False,
+                                 "dataset_revision":s.get("dataset_revision"),"readback_at":s.get("retrieved_at"),
                                  "wetlab_instrument":"NOT_CONNECTED"})
 
 @api.get("/api/v1/observatory")

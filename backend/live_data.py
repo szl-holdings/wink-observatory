@@ -8,16 +8,17 @@ from __future__ import annotations
 import copy
 from datetime import datetime, timezone
 import hashlib
-from http.client import IncompleteRead
+import http.client
+import io
 import json
 import math
 from pathlib import Path
 import re
-from threading import RLock
+import socket
+import ssl
+from threading import Event, Lock, Thread
 import time
 from urllib.parse import urlencode, urlsplit
-from urllib.error import HTTPError, URLError
-from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 ROOT = Path(__file__).resolve().parents[1]
 DATASET = "SZLHOLDINGS/wink-observatory-data"
@@ -27,15 +28,81 @@ FILES = {"fleet": "fleet/snapshot.json", "protocol": "protocol/status.json",
 SHA = re.compile(r"[a-f0-9]{40}\Z")
 MAX_BYTES = 262144
 TTL = 60.0
-_lock = RLock()
+REFRESH_BUDGET = 5.5  # Browser aborts at 7.5 seconds.
+_lock = Lock()
 _cache: dict = {}
+_flight = None
 
 class SourceUnavailable(ValueError):
     """Inadequate source evidence, not an empty observation."""
 
-class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        raise SourceUnavailable("REDIRECT_REFUSED")
+def remaining(deadline: float) -> float:
+    seconds = deadline - time.monotonic()
+    if seconds <= 0:
+        raise SourceUnavailable("SOURCE_DEADLINE")
+    return seconds
+
+
+class DeadlineReader(io.RawIOBase):
+    """Re-arm every socket receive against the original absolute deadline."""
+    def __init__(self, sock, deadline):
+        super().__init__()
+        self.sock, self.deadline = sock, deadline
+        self.received = 0
+
+    def readable(self):
+        return True
+
+    def readinto(self, buffer):
+        self.sock.settimeout(remaining(self.deadline))
+        count = self.sock.recv_into(buffer)
+        remaining(self.deadline)
+        self.received += count
+        if self.received > 2 * MAX_BYTES + 65536:
+            raise SourceUnavailable("SOURCE_WIRE_BYTE_BUDGET")
+        return count
+
+
+class ResponseSocket:
+    def __init__(self, sock, deadline):
+        self.sock, self.deadline = sock, deadline
+
+    def makefile(self, mode):
+        if mode != "rb":
+            raise SourceUnavailable("UNEXPECTED_HTTP")
+        return io.BufferedReader(DeadlineReader(self.sock, self.deadline))
+
+
+def connect_tls(host, deadline):
+    # Resolve only the fixed allowlisted host. The single refresh worker may
+    # be blocked by OS DNS; waiting dashboard routes still have a hard budget,
+    # and no replacement worker is launched until it actually exits.
+    addresses = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+    raw = None
+    for family, kind, proto, _, address in addresses:
+        candidate = socket.socket(family, kind, proto)
+        try:
+            candidate.settimeout(remaining(deadline))
+            candidate.connect(address)
+        except OSError:
+            candidate.close()
+            continue
+        except BaseException:
+            candidate.close()
+            raise
+        raw = candidate
+        break
+    if raw is None:
+        raise SourceUnavailable("PUBLIC_SOURCE_UNAVAILABLE")
+    try:
+        raw.settimeout(remaining(deadline))
+        context = ssl.create_default_context()
+        raw.settimeout(remaining(deadline))
+        return context.wrap_socket(raw, server_hostname=host)
+    except BaseException:
+        raw.close()
+        raise
+
 
 def pairs(items):
     out = {}
@@ -54,7 +121,9 @@ def finite_float(value: str) -> float:
         raise SourceUnavailable("NONFINITE_NUMBER")
     return number
 
-def get_json(url: str) -> dict:
+def get_json(url: str, *, deadline=None) -> dict:
+    if deadline is None:
+        deadline = time.monotonic() + REFRESH_BUDGET
     p = urlsplit(url)
     allowed = (
         (p.netloc == "huggingface.co" and not p.query and
@@ -66,21 +135,26 @@ def get_json(url: str) -> dict:
     )
     if p.scheme != "https" or p.username or p.password or p.fragment or not allowed:
         raise SourceUnavailable("SOURCE_URL_NOT_ALLOWLISTED")
-    request = Request(url, headers={"Accept": "application/json",
-                                   "User-Agent": "SZL-WINK-Observatory/1",
-                                   "Cache-Control": "no-cache"})
-    opener = build_opener(ProxyHandler({}), NoRedirect())
+    target = p.path + ("?" + p.query if p.query else "")
+    if any(ord(c) <= 32 or ord(c) >= 127 for c in target):
+        raise SourceUnavailable("SOURCE_URL_NOT_ALLOWLISTED")
     try:
-        with opener.open(request, timeout=7) as response:
-            if response.status != 200 or response.geturl() != url:
-                raise SourceUnavailable("UNEXPECTED_HTTP")
-            raw = response.read(MAX_BYTES + 1)
-            # Bounded HTTPResponse reads may return before Content-Length is met.
-            remaining = getattr(response, "length", None)
-            if len(raw) <= MAX_BYTES and isinstance(remaining, int) and remaining > 0:
-                raise SourceUnavailable("PUBLIC_SOURCE_UNAVAILABLE")
-    except (OSError, URLError, HTTPError, TimeoutError, IncompleteRead) as exc:
+        # No proxy, redirects or unverified TLS; bounded HTTP framing.
+        with connect_tls(p.netloc, deadline) as sock:
+            sock.settimeout(remaining(deadline))
+            sock.sendall((f"GET {target} HTTP/1.1\r\nHost: {p.netloc}\r\n"
+                          "Accept: application/json\r\nUser-Agent: SZL-WINK-Observatory/1\r\n"
+                          "Cache-Control: no-cache\r\nConnection: close\r\n\r\n").encode("ascii"))
+            with http.client.HTTPResponse(ResponseSocket(sock, deadline), method="GET") as response:
+                response.begin()
+                if response.status != 200:
+                    raise SourceUnavailable("UNEXPECTED_HTTP")
+                raw = response.read(MAX_BYTES + 1)
+                if len(raw) <= MAX_BYTES and response.length not in (None, 0):
+                    raise SourceUnavailable("PUBLIC_SOURCE_UNAVAILABLE")
+    except (OSError, http.client.HTTPException) as exc:
         raise SourceUnavailable("PUBLIC_SOURCE_UNAVAILABLE") from exc
+    remaining(deadline)
     if not raw or len(raw) > MAX_BYTES:
         raise SourceUnavailable("SOURCE_BYTE_BUDGET")
     try:
@@ -89,6 +163,7 @@ def get_json(url: str) -> dict:
         raise SourceUnavailable("SOURCE_INVALID_JSON") from exc
     if not isinstance(value, dict):
         raise SourceUnavailable("SOURCE_NOT_OBJECT")
+    remaining(deadline)
     return value
 
 def utc(value: str) -> datetime:
@@ -151,15 +226,18 @@ def validate(docs: dict) -> None:
            for c in criteria):
         raise SourceUnavailable("A9_TRIPPABILITY_EVIDENCE_MISSING")
 
-def fetch_public() -> dict:
-    info = get_json("https://huggingface.co/api/datasets/" + DATASET)
+def fetch_public(*, deadline=None) -> dict:
+    if deadline is None:
+        deadline = time.monotonic() + REFRESH_BUDGET
+    info = get_json("https://huggingface.co/api/datasets/" + DATASET, deadline=deadline)
     sha = info.get("sha")
     if (info.get("id") != DATASET or info.get("private") is not False
             or not isinstance(sha, str) or not SHA.fullmatch(sha)):
         raise SourceUnavailable("DATASET_REVISION_UNAVAILABLE")
-    docs = {key: get_json(f"https://huggingface.co/datasets/{DATASET}/raw/{sha}/{path}")
+    docs = {key: get_json(f"https://huggingface.co/datasets/{DATASET}/raw/{sha}/{path}", deadline=deadline)
             for key, path in FILES.items()}
     validate(docs)
+    remaining(deadline)
     return {"source_state": "PUBLIC_DATASET_READBACK", "source_kind": "PUBLIC_REPOSITORY",
             "dataset_revision": sha, "retrieved_at": datetime.now(timezone.utc).isoformat(),
             "signature_verified": False, "independent_lab_verified": False,
@@ -180,32 +258,91 @@ def mirror() -> dict:
             "signature_verified": False, "independent_lab_verified": False,
             "wetlab_instrument_state": "NOT_CONNECTED", "docs": docs}
 
-def snapshot(*, force: bool = False) -> dict:
-    with _lock:
-        now = time.monotonic()
-        if not force and _cache.get("ok") and now - _cache["time"] < TTL:
-            result = copy.deepcopy(_cache["ok"])
-            result["source_state"] = "RECENT_READBACK_CACHE"
-            result["cache_age_seconds"] = round(now - _cache["time"], 1)
-            return result
+def unavailable():
+    return {"source_state": "UNAVAILABLE", "source_kind": "UNKNOWN",
+            "dataset_revision": None, "retrieved_at": None,
+            "signature_verified": False, "independent_lab_verified": False,
+            "wetlab_instrument_state": "NOT_CONNECTED", "docs": {}}
+
+
+class Flight:
+    def __init__(self, deadline):
+        self.deadline = deadline
+        self.done = Event()
+        self.result = None
+
+
+def refresh(flight):
+    global _flight
+    try:
+        result = fetch_public(deadline=flight.deadline)
+        # Publish the entirely validated bundle as one revision, never mutate
+        # the cached object. Copy/serialization belong to readers outside lock.
+        with _lock:
+            completed = time.monotonic()
+            if completed >= flight.deadline:
+                raise SourceUnavailable("SOURCE_DEADLINE")
+            _cache.update(time=completed, ok=result)
+            flight.result = result
+    except Exception:
+        # Failure (including unexpected malformed source) never replaces OK.
+        # Cold mirror keeps compatibility, but may not delay a waiting reader.
         try:
-            result = fetch_public()
-        except (SourceUnavailable, OSError, TypeError, KeyError, ValueError):
-            if _cache.get("ok"):
-                result = copy.deepcopy(_cache["ok"])
-                result["source_state"] = "STALE_LAST_SUCCESS"
-                result["cache_age_seconds"] = round(now - _cache["time"], 1)
-            else:
-                try:
-                    result = mirror()
-                except (SourceUnavailable, OSError, ValueError, KeyError, TypeError):
-                    result = {"source_state": "UNAVAILABLE", "source_kind": "UNKNOWN",
-                              "dataset_revision": None, "retrieved_at": None,
-                              "signature_verified": False, "independent_lab_verified": False,
-                              "wetlab_instrument_state": "NOT_CONNECTED", "docs": {}}
+            with _lock:
+                has_success = bool(_cache.get("ok"))
+            flight.result = (mirror() if not has_success and time.monotonic() < flight.deadline
+                             else unavailable())
+        except Exception:
+            flight.result = unavailable()
+    finally:
+        with _lock:
+            _flight = None
+            flight.done.set()
+
+
+def cached_result(record, state):
+    result = copy.deepcopy(record["ok"])
+    result["source_state"] = state
+    result["cache_age_seconds"] = round(time.monotonic() - record["time"], 1)
+    return result
+
+
+def snapshot(*, force: bool = False) -> dict:
+    global _flight
+    deadline = time.monotonic() + REFRESH_BUDGET
+    start_failed = False
+    with _lock:
+        record = _cache.copy()
+        if not force and record.get("ok") and time.monotonic() - record["time"] < TTL:
+            flight = None
         else:
-            _cache.update(time=now, ok=copy.deepcopy(result))
-        return result
+            if _flight is None:
+                _flight = Flight(deadline)
+                try:
+                    Thread(target=refresh, args=(_flight,), daemon=True).start()
+                except RuntimeError:
+                    _flight = None
+            flight = _flight
+            start_failed = flight is None
+    if start_failed:
+        return (cached_result(record, "STALE_LAST_SUCCESS") if record.get("ok")
+                else unavailable())
+    if flight is None:
+        return (cached_result(record, "RECENT_READBACK_CACHE") if record.get("ok")
+                else unavailable())
+    # Both cold concurrent routes join one refresh, with their own deadline
+    # capped by that flight. A stuck resolver cannot spawn another worker.
+    flight.done.wait(max(0.0, min(deadline, flight.deadline) - time.monotonic()))
+    if flight.done.is_set() and flight.result is not None:
+        result = flight.result
+        if result["source_state"] == "PUBLIC_DATASET_READBACK":
+            return copy.deepcopy(result)
+    else:
+        result = unavailable()
+    if record.get("ok"):
+        return cached_result(record, "STALE_LAST_SUCCESS")
+    return copy.deepcopy(result)
+
 
 def research() -> dict:
     """Public Europe PMC paper metadata; never presented as instrument telemetry."""
@@ -257,7 +394,8 @@ def summary(s: dict) -> dict:
             "operator_itemized": itemized,
             "operator_not_found_itemized": not_found,
             "not_found_count_is_live_health": False,
-            "witness_records": len(witness.get("records") or []),
+            "witness_records": (len(witness["records"])
+                                if isinstance(witness.get("records"), list) else None),
             "protocol_frozen": (protocol.get("freeze") or {}).get("frozen"),
             "heldout_verdict": heldout.get("overall_verdict", "UNAVAILABLE"),
             "wetlab_instrument_state": "NOT_CONNECTED", "signature_verified": False,
