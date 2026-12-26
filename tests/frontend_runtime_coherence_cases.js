@@ -50,6 +50,8 @@ function observatory(extra={}) {
     schema: "wink.observatory.public-evidence/v1",
     dataset_revision: revA,
     readback_at: token,
+    source_state: "PUBLIC_DATASET_READBACK",
+    producer_telemetry_state: "FRESH",
     witness_records: null,
     protocol_digest: "c".repeat(64),
     heldout_digest: "d".repeat(64),
@@ -62,6 +64,8 @@ function observatory(extra={}) {
 function readiness(extra={}) {
   return {
     public_dataset: "READABLE",
+    source_state: "RECENT_READBACK_CACHE",
+    producer_telemetry_state: "FRESH",
     dataset_revision: revA,
     readback_at: token,
     scientific_ready: false,
@@ -151,6 +155,32 @@ function check(name, cond, detail) {
   check("malformed bounded", malformed.calls.length === 4, String(malformed.calls.length));
   check("malformed unknown", malformed.status.textContent.includes("UNKNOWN"), malformed.status.textContent);
 
+  for (const [name, extra, expectedReason] of [
+    ["unreadable 200", {public_dataset: "UNAVAILABLE"}, "SOURCE_NOT_READABLE"],
+    ["missing readable field", {public_dataset: undefined}, "SOURCE_NOT_READABLE"],
+    ["stale producer 200", {producer_telemetry_state: "STALE"}, "PRODUCER_NOT_FRESH"],
+    ["missing producer 200", {producer_telemetry_state: undefined}, "PRODUCER_NOT_FRESH"],
+  ]) {
+    const contradiction = await runCase(path =>
+      path === "/api/v1/observatory" ? jsonResponse(200, observatory()) :
+      jsonResponse(200, readiness(extra)));
+    check(name + " bounded", contradiction.calls.length === 2, contradiction.calls.join(","));
+    check(name + " degraded reason", contradiction.status.dataset.coherence === expectedReason, contradiction.status.dataset.coherence);
+    check(name + " top banner not positive", contradiction.status.textContent.includes("not ready / degraded") &&
+      !contradiction.status.textContent.includes("Readiness paired to"), contradiction.status.textContent);
+  }
+  for (const [status, type] of [[206, "application/json"], [202, "application/json"], [200, "application/jsonp"]]) {
+    const partial = await runCase(path => path === "/api/v1/observatory"
+      ? {...jsonResponse(status, observatory()), headers: {get: () => type}}
+      : jsonResponse(200, readiness()));
+    check("non-final or wrong MIME type refused", partial.status.dataset.coherence === "UNAVAILABLE" &&
+      partial.calls.length === 4, partial.status.textContent);
+  }
+  const charset = await runCase(path => ({
+    ...jsonResponse(200, path === "/api/v1/observatory" ? observatory() : readiness()),
+    headers: {get: () => "Application/JSON; charset=utf-8"}
+  }));
+  check("JSON with charset accepted", charset.status.dataset.coherence === "PAIRED", charset.status.textContent);
   if (failures.length) {
     console.error(failures.join("\n"));
     process.exit(1);
