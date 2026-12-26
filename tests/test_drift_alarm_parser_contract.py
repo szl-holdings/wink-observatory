@@ -53,7 +53,9 @@ class ParserContractTests(unittest.TestCase):
         row = sample(reviewer=chr(0x00E9), notes=chr(0x1F30A))
         result = alarm.evaluate(alarm.load_rungs(json.dumps([row])))
         self.assertEqual(result["status"], "OK")
-        self.assertTrue(result["order_pass"])
+        # baseline 2/4 vs current 4/4: pooled z = 1.633, p = 0.102, no alarm.
+        self.assertFalse(result["order_pass"])
+        self.assertFalse(result["rungs"][0]["verdict"]["alarm"])
         self.assertEqual(json.loads(alarm.receipt(result))["result"], result)
 
 
