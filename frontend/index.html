@@ -348,6 +348,17 @@ function instrumentLabel(value) {
   return value === 'NOT_CONNECTED' ? 'not connected' : 'UNKNOWN';
 }
 
+// Compare the two API identities only. The scene loads independently.
+function readbackAssociation(verdict) {
+  if (verdict.paired) return 'API revision and token match';
+  switch (verdict.reason) {
+    case 'REVISION_MISMATCH': return 'API revisions differ';
+    case 'READBACK_TOKEN_MISMATCH': return 'API tokens differ';
+    case 'REVISION_AND_TOKEN_MISMATCH': return 'API revisions and tokens differ';
+    default: return 'UNKNOWN';
+  }
+}
+
 function renderEvidenceSummary(observatory, readiness, scene, decision) {
   const unknown = 'UNKNOWN';
   const o = observatory && typeof observatory === 'object' ? observatory : {};
@@ -370,6 +381,7 @@ function renderEvidenceSummary(observatory, readiness, scene, decision) {
     ['Witness verdict', tag(o.witness_series_status)],
     ['Held-out verdict', tag(o.heldout_verdict)],
     ['Lab verification', labLabel(o.independent_lab_verified)],
+    ['Readback association', readbackAssociation(verdict)],
     ['Readiness', verdict.readinessLabel],
     ['Scientific readiness', verdict.scientificLabel],
     ['Wet-lab instrument', verdict.paired ? verdict.instrumentLabel : unknown]
@@ -403,11 +415,13 @@ function displayEvidence() {
       ['Fleet producer snapshot', lastApproved.sourceTimestamp],
       ['Groups itemized', String(lastApproved.fleet.groups.length)],
       ['Witness records', witnessCountLabel(witnesses)],
+      ['Readback association', 'UNKNOWN'],
       ['Readiness', 'UNKNOWN'],
       ['Scientific readiness', 'UNKNOWN'],
       ['Wet-lab instrument', 'UNKNOWN']]);
   } else {
     showReadout([['Scene revision', 'UNKNOWN'], ['Dataset readback', 'Unverified'],
+      ['Readback association', 'UNKNOWN'],
       ['Readiness', 'UNKNOWN'], ['Scientific readiness', 'UNKNOWN']]);
   }
 }
@@ -1021,8 +1035,11 @@ async function refreshPublic(){
     DATA = verified;
     lastApproved = verified;
     applyLive();
-    var age = Math.round((Date.now() - sourceTime(verified.sourceTimestamp)) / 60000);
-    var fresh = age >= 0 && age <= 15;
+    // Keep the backend's inclusive 0–900 s window. Rounding to minutes
+    // would admit clock skew and snapshots almost 30 seconds past expiry.
+    var ageMs = Date.now() - sourceTime(verified.sourceTimestamp);
+    var fresh = ageMs >= 0 && ageMs <= 900000;
+    var age = Math.floor(ageMs / 60000);
     reportFeed(fresh ? 'PUBLIC SNAPSHOT' : 'STALE SNAPSHOT',
       'Dataset ' + verified.sourceSha.slice(0,12) + ' · producer ' +
       (age >= 0 ? age + ' min old' : 'clock skew') +
