@@ -26,6 +26,10 @@ MAX_FILES = 256
 MAX_BLOB = 8 * 1024 * 1024
 MAX_TOTAL = 32 * 1024 * 1024
 WINK_MIT_LICENSE_SHA256 = "7f78d3c2a5bb60cae73cba55f599aa05554b896a532ee1411ee8883cff13d761"
+A11OY_APACHE_NOTICE_SHA256 = {
+    "frontend/vendor/LICENSE.a11oy-apache": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "frontend/vendor/NOTICE.a11oy-holo": "b965716505e0ee4b5e4fd72357540991344b8344947b545d6c33f5a4b86c5d4c",
+}
 
 
 def exact_commit(repo, revision):
@@ -86,6 +90,9 @@ def bundle(source, revision, *, require_mit=False):
         data = tree(source, revision, (*PACKAGE_PATHS, "LICENSE"))
         if "LICENSE" not in data or sha256(data["LICENSE"]).hexdigest() != WINK_MIT_LICENSE_SHA256:
             raise ValueError("missing or unreviewed WINK MIT source notice")
+        for name, digest in A11OY_APACHE_NOTICE_SHA256.items():
+            if name not in data or sha256(data[name]).hexdigest() != digest:
+                raise ValueError("missing or unreviewed shared Apache license notice")
     # Historical card commits deliberately preserve the previous exact overlay.
     data["README.md"] = data.pop("deploy/hf/README.md")
     if not REQUIRED <= data.keys():

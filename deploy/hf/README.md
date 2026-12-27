@@ -40,4 +40,4 @@ SZL operates this separate public evidence viewer. It displays no lab recordings
 [Source](https://github.com/szl-holdings/wink-observatory) ·
 [Public dataset](https://huggingface.co/datasets/SZLHOLDINGS/wink-observatory-data).
 
-SZL’s original WINK source code is licensed under the MIT terms in [LICENSE](LICENSE), included in the source bundle. The bundled Three.js distribution retains its own MIT notice. Third-party components retain their respective notices and terms; this source-code metadata does not alter public dataset or research-material rights.
+SZL’s original WINK source code is licensed under the MIT terms in [LICENSE](LICENSE), included in the source bundle. The bundled Three.js distribution retains its own MIT notice. The shared A11oy Holo-Constellation CSS and JavaScript remain Apache-2.0; see `frontend/vendor/LICENSE.a11oy-apache` and `frontend/vendor/NOTICE.a11oy-holo`. Third-party components retain their respective notices and terms; this source-code metadata does not alter public dataset or research-material rights.

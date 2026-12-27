@@ -111,10 +111,21 @@ class PythonBundleTests(unittest.TestCase):
         self.assertEqual(historical["README.md"], b"---\nlicense: apache-2.0\n---\nlegacy\n")
         with self.assertRaisesRegex(ValueError, "MIT Space card"):
             wb.bundle(self.source, legacy, require_mit=True)
-        mit = commit(self.source, {"deploy/hf/README.md": b"---\nlicense: mit\n---\nnew\n"})
+        notices = {name: (ROOT / name).read_bytes() for name in wb.A11OY_APACHE_NOTICE_SHA256}
+        missing_apache = commit(self.source, {"deploy/hf/README.md": b"---\nlicense: mit\n---\nnew\n"})
+        with self.assertRaisesRegex(ValueError, "shared Apache license notice"):
+            wb.bundle(self.source, missing_apache, require_mit=True)
+        mit = commit(self.source, notices)
         newer = wb.bundle(self.source, mit, require_mit=True)
         self.assertEqual(newer["LICENSE"], notice)
         self.assertEqual(newer["frontend/vendor/LICENSE.three"], historical["frontend/vendor/LICENSE.three"])
+        for name, contents in notices.items():
+            self.assertEqual(newer[name], contents)
+            self.assertNotIn(name, historical)
+        tampered_apache = commit(self.source, {"frontend/vendor/LICENSE.a11oy-apache": b"altered"})
+        with self.assertRaisesRegex(ValueError, "shared Apache license notice"):
+            wb.bundle(self.source, tampered_apache, require_mit=True)
+        commit(self.source, notices)
         for name in historical.keys() - {"README.md", "SOURCE_REVISION"}:
             self.assertEqual(newer[name], historical[name])
         bad = commit(self.source, {"LICENSE": b"synthetic altered notice\n"})
