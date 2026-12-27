@@ -106,7 +106,34 @@ function check(name, cond, detail) {
   if (!cond) failures.push(name + (detail ? ": " + detail : ""));
 }
 
+// Exercise the actual scene badge separately from the API readiness pair.
+// Fix the browser clock and mock only the network, document parser and DOM.
+async function checkSnapshotAge() {
+  const now = Date.parse("2026-12-26T15:00:00.000Z");
+  const sha = "a".repeat(40);
+  const getJson = async () => ({id: "fixture", private: false, sha});
+  const code = moduleSource.slice(moduleSource.indexOf("function sourceTime("),
+    moduleSource.indexOf("async function getJson(")) +
+    moduleSource.slice(moduleSource.indexOf("var lastApproved ="),
+      moduleSource.indexOf("\napplyLive();\nreportFeed("));
+  const run = new Function("Date", "getJson", "validatedPublic", "reportFeed",
+    'const PUBLIC_DATASET = "fixture", CORE_FILES = [], SEED = {}; let DATA; function applyLive() {}\n' +
+    code + "\nreturn refreshPublic();");
+  class Clock extends Date { static now() { return now; } }
+  for (const [ageMs, expected] of [
+    [-1, "STALE SNAPSHOT"], [0, "PUBLIC SNAPSHOT"],
+    [900000, "PUBLIC SNAPSHOT"], [900001, "STALE SNAPSHOT"]
+  ]) {
+    const sourceTimestamp = new Date(now - ageMs).toISOString();
+    let label;
+    await run(Clock, getJson, () => ({sourceSha: sha, sourceTimestamp}),
+      value => { label = value; });
+    check("scene badge age " + ageMs, label === expected, label);
+  }
+}
+
 (async () => {
+  await checkSnapshotAge();
   // mismatch then paired re-read
   let obsCalls = 0;
   const recovered = await runCase((path, n) => {

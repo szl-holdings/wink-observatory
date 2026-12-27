@@ -90,6 +90,21 @@ const rowsMismatch = h.renderEvidenceSummary(obs(), ready({dataset_revision: rev
 check("render mismatch readiness", row(rowsMismatch, "Readiness") === "UNKNOWN");
 check("render mismatch science", row(rowsMismatch, "Scientific readiness") === "UNKNOWN");
 check("render mismatch instrument", row(rowsMismatch, "Wet-lab instrument") === "UNKNOWN");
+// Association describes the two API responses, independently of the scene and of readiness.
+check("scene cannot change API association", row(rowsNull, "Readback association") === "API revision and token match");
+check("scene cannot repair API mismatch", row(rowsMismatch, "Readback association") === "API revisions differ");
+for (const [status, fields, association, readiness] of [
+  [503, {}, "API revision and token match", "Not ready"],
+  [200, {producer_telemetry_state:"STALE"}, "API revision and token match", "Not ready"],
+  [200, {public_dataset:"UNAVAILABLE"}, "API revision and token match", "Not ready"],
+  [200, {readback_at:older}, "API tokens differ", "UNKNOWN"],
+  [200, {dataset_revision:revB,readback_at:older}, "API revisions and tokens differ", "UNKNOWN"],
+  [200, {readback_at:null}, "UNKNOWN", "UNKNOWN"],
+]) {
+  const rows = h.renderEvidenceSummary(obs(), ready(fields, status), null);
+  check("association: " + association, row(rows, "Readback association") === association);
+  check("association does not grant readiness", row(rows, "Readiness").startsWith(readiness));
+}
 // A matching identity and HTTP 200 are necessary but not sufficient.
 for (const [name, observed, readiness, expectedReason] of [
   ["readable missing", obs(), ready({public_dataset: undefined}), "SOURCE_NOT_READABLE"],
