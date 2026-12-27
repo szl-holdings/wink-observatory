@@ -102,7 +102,51 @@ class PythonBundleTests(unittest.TestCase):
         with patch.object(wb, "MAX_BLOB", 2), self.assertRaisesRegex(ValueError, "byte budget"):
             wb.bundle(self.source, self.source_sha)
 
+    def test_mit_notice_future_bundle_and_historical_apache_overlay(self):
+        notice = (ROOT / "LICENSE").read_bytes()
+        legacy = commit(self.source, {"deploy/hf/README.md": b"---\nlicense: apache-2.0\n---\nlegacy\n",
+                                      "LICENSE": notice})
+        historical = wb.bundle(self.source, legacy)
+        self.assertNotIn("LICENSE", historical)
+        self.assertEqual(historical["README.md"], b"---\nlicense: apache-2.0\n---\nlegacy\n")
+        with self.assertRaisesRegex(ValueError, "MIT Space card"):
+            wb.bundle(self.source, legacy, require_mit=True)
+        notices = {name: (ROOT / name).read_bytes() for name in wb.A11OY_APACHE_NOTICE_SHA256}
+        missing_apache = commit(self.source, {"deploy/hf/README.md": b"---\nlicense: mit\n---\nnew\n"})
+        with self.assertRaisesRegex(ValueError, "shared Apache license notice"):
+            wb.bundle(self.source, missing_apache, require_mit=True)
+        mit = commit(self.source, notices)
+        newer = wb.bundle(self.source, mit, require_mit=True)
+        self.assertEqual(newer["LICENSE"], notice)
+        self.assertEqual(newer["frontend/vendor/LICENSE.three"], historical["frontend/vendor/LICENSE.three"])
+        for name, contents in notices.items():
+            self.assertEqual(newer[name], contents)
+            self.assertNotIn(name, historical)
+        tampered_apache = commit(self.source, {"frontend/vendor/LICENSE.a11oy-apache": b"altered"})
+        with self.assertRaisesRegex(ValueError, "shared Apache license notice"):
+            wb.bundle(self.source, tampered_apache, require_mit=True)
+        commit(self.source, notices)
+        for name in historical.keys() - {"README.md", "SOURCE_REVISION"}:
+            self.assertEqual(newer[name], historical[name])
+        bad = commit(self.source, {"LICENSE": b"synthetic altered notice\n"})
+        with self.assertRaisesRegex(ValueError, "MIT source notice"):
+            wb.bundle(self.source, bad, require_mit=True)
+        git(self.source, "rm", "LICENSE")
+        git(self.source, "commit", "-qm", "missing notice")
+        missing = git(self.source, "rev-parse", "HEAD")
+        with self.assertRaisesRegex(ValueError, "MIT source notice"):
+            wb.bundle(self.source, missing, require_mit=True)
+
+    def test_card_requires_canonical_single_mit_field(self):
+        for card in (b"---\nlicense: apache-2.0\n---\nlicense: mit\n",
+                     b"---\nlicense: mit\nlicense: apache-2.0\n---\n",
+                     b"---\nlicense: mit\nlicense : apache-2.0\n---\n"):
+            with self.subTest(card=card):
+                self.assertFalse(wb._mit_card(card))
+        self.assertTrue(wb._mit_card(b"---\nlicense: mit\n---\n"))
+
     def test_manual_publish_and_container_smoke_use_the_same_bundle(self):
+        self.assertIn("COPY LICENSE ./LICENSE", (ROOT / "Dockerfile").read_text())
         for name in ("publish-hf-python.yml", "python-fullstack.yml"):
             workflow = (ROOT / ".github/workflows" / name).read_text()
             self.assertIn('scripts/wink_python_bundle.py build --source-sha "$GITHUB_SHA" --out dist/hf-space', workflow)

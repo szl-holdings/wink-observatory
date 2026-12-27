@@ -8,6 +8,7 @@ COPY backend/ ./backend/
 COPY data/ ./data/
 COPY frontend/ ./frontend/
 COPY SOURCE_REVISION ./SOURCE_REVISION
+COPY LICENSE ./LICENSE
 RUN useradd --create-home --uid 1000 wink && chown -R wink:wink /workspace
 USER wink
 EXPOSE 7860

@@ -1,0 +1,19 @@
+A11oy Holo-Constellation v2 shared components in WINK
+----------------------------------------------------
+frontend/szl-holo-v2.js and frontend/szl-holo-v2.css retain their existing
+SPDX-License-Identifier: Apache-2.0 headers. This product includes software
+developed by SZL Holdings, LLC. A11oy is a trademark of SZL Holdings, LLC;
+nothing here grants a trademark license.
+
+The accompanying LICENSE.a11oy-apache is the Apache-2.0 license text shipped
+by szl-holdings/a11oy at Git revision 8e3ecb0054bc6bb344af6e91785c11e44f42fefb
+(Git blob d645695673349e3947e8e5ae42332d0ac3164cd7).
+The WINK CSS blob abb5190496d7e6a062d39573d7dffd604da8a09b matches that
+revision's shared CSS; the WINK JavaScript blob
+7238edec6d5a38e48c808cdbbef60246bd05b819 differs from current A11oy JavaScript.
+No exact upstream source revision for that JavaScript is asserted here.
+The existing Apache-2.0 designation is preserved, not relicensed.
+
+SZL's original WINK code is MIT under the root LICENSE. Three.js retains its
+separate LICENSE.three notice. This component notice does not change dataset
+or research rights or introduce permissions for other components.

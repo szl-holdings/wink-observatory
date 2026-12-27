@@ -5,7 +5,7 @@ colorFrom: indigo
 colorTo: blue
 sdk: docker
 app_port: 7860
-license: apache-2.0
+license: mit
 short_description: Python-first research observability with evidence honesty
 tags:
 - scientific-reproducibility
@@ -40,4 +40,4 @@ SZL operates this separate public evidence viewer. It displays no lab recordings
 [Source](https://github.com/szl-holdings/wink-observatory) ·
 [Public dataset](https://huggingface.co/datasets/SZLHOLDINGS/wink-observatory-data).
 
-The Space metadata retains its prior Apache-2.0 declaration. The GitHub source LICENSE contains MIT terms. The two declarations await owner reconciliation. The bundled Three.js distribution includes its MIT notice.
+SZL’s original WINK source code is licensed under the MIT terms in [LICENSE](LICENSE), included in the source bundle. The bundled Three.js distribution retains its own MIT notice. The shared A11oy Holo-Constellation CSS and JavaScript remain Apache-2.0; see `frontend/vendor/LICENSE.a11oy-apache` and `frontend/vendor/NOTICE.a11oy-holo`. Third-party components retain their respective notices and terms; this source-code metadata does not alter public dataset or research-material rights.
