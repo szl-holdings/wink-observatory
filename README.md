@@ -1,5 +1,5 @@
 ---
-license: apache-2.0
+license: mit
 szl:
   source_repo: szl-holdings/wink-observatory
   proof_url: https://github.com/szl-holdings/wink-observatory
@@ -74,7 +74,7 @@ asserted by this repository. Fleet totals are provider-reported; only
 operator-verified groups are itemized. Trust never 100%.
 
 ---
-The repository’s LICENSE contains MIT terms. The existing Space card declares Apache-2.0. Owners must reconcile that difference before proposing joint redistribution. Third-party code retains its own license.
+SZL’s original WINK source code is licensed under the MIT terms in [LICENSE](LICENSE). The proposed future Space bundle carries this notice; existing deployed metadata still requires an owner-admitted update. Third-party components retain their own notices and terms. Public datasets and research materials are not relicensed by this source-code metadata correction.
 
 ## Python full-stack candidate (November 17, 2026)
 

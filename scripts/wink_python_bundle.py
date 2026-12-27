@@ -25,6 +25,7 @@ REQUIRED = {"backend/api.py", "data/protocol/status.json", "app.py", "Dockerfile
 MAX_FILES = 256
 MAX_BLOB = 8 * 1024 * 1024
 MAX_TOTAL = 32 * 1024 * 1024
+WINK_MIT_LICENSE_SHA256 = "7f78d3c2a5bb60cae73cba55f599aa05554b896a532ee1411ee8883cff13d761"
 
 
 def exact_commit(repo, revision):
@@ -61,10 +62,31 @@ def tree(repo, revision, paths=()):
     return contents
 
 
-def bundle(source, revision):
+def _mit_card(card):
+    lines = card.splitlines()
+    if not lines or lines[0] != b"---":
+        return False
+    try:
+        end = lines.index(b"---", 1)
+    except ValueError:
+        return False
+    # Reject duplicate or noncanonical license fields, including whitespace aliases.
+    fields = [line for line in lines[1:end] if re.match(rb"^\s*license\s*:", line)]
+    return fields == [b"license: mit"]
+
+
+def bundle(source, revision, *, require_mit=False):
     data = tree(source, revision, PACKAGE_PATHS)
     if "deploy/hf/README.md" not in data:
         raise ValueError("missing Space card")
+    mit = _mit_card(data["deploy/hf/README.md"])
+    if require_mit and not mit:
+        raise ValueError("reviewed MIT Space card required for new build")
+    if mit:
+        data = tree(source, revision, (*PACKAGE_PATHS, "LICENSE"))
+        if "LICENSE" not in data or sha256(data["LICENSE"]).hexdigest() != WINK_MIT_LICENSE_SHA256:
+            raise ValueError("missing or unreviewed WINK MIT source notice")
+    # Historical card commits deliberately preserve the previous exact overlay.
     data["README.md"] = data.pop("deploy/hf/README.md")
     if not REQUIRED <= data.keys():
         raise ValueError("missing required Python Space files")
@@ -130,7 +152,7 @@ def main():
     args = parser.parse_args()
     try:
         if args.operation == "build":
-            data = bundle(args.source_git, args.source_sha)
+            data = bundle(args.source_git, args.source_sha, require_mit=True)
             materialize(data, args.out)
             report = {"files": len(data), "github_source": args.source_sha}
         else:
