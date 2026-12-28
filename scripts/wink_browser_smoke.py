@@ -18,6 +18,7 @@ import argparse
 from datetime import datetime, timezone
 import json
 from hashlib import sha256
+from time import monotonic
 
 LOCAL = "http://127.0.0.1:18760/frontend/index.html"
 PUBLIC = "https://szlholdings-wink-observatory.static.hf.space/index.html"
@@ -71,29 +72,70 @@ DASHBOARD_TARGETS = {"container", "docker"}
 DASHBOARD_VIEWPORTS = {"desktop": (1440, 900), "mobile": (390, 844)}
 
 
+# Limit readiness checks to fonts and geometry used by the visible banner.
+# Gradio can still be streaming data or loading unrelated panels.
+DASHBOARD_LAYOUT_READY = """async () => {
+    const hero = document.querySelector(".hero");
+    if (!hero) return false;
+    const elements = [hero, ...hero.querySelectorAll("h1, strong, a")];
+    let prior;
+    for (let frame = 0; frame < 3; frame++) {
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        const current = [document.documentElement.scrollWidth, innerWidth];
+        for (const node of elements) {
+            const rect = node.getBoundingClientRect();
+            if (!node.isConnected || !rect.width || !rect.height) return false;
+            const style = getComputedStyle(node);
+            const font = [style.fontStyle, style.fontWeight, style.fontSize,
+                          style.fontFamily].join(" ");
+            if (!document.fonts.check(font, node.innerText)) return false;
+            current.push(rect.x, rect.y, rect.width, rect.height, font);
+        }
+        const sample = JSON.stringify(current);
+        if (prior && sample !== prior) return false;
+        prior = sample;
+    }
+    return true;
+}"""
+
+
 def _dashboard_viewport(browser, root: str, width: int, height: int) -> dict:
     """Inspect the mounted Gradio banner in a fresh browser context."""
     url = root + "dashboard/"
     view = {"width": width, "height": height, "verified": False}
     errors = []
+    phase = "context"
+    deadline = monotonic() + 45
+
+    def remaining_ms():
+        remaining = int((deadline - monotonic()) * 1000)
+        if remaining <= 0:
+            raise TimeoutError("Dashboard deadline exceeded")
+        return remaining
+
     try:
         with browser.new_context(viewport={"width": width, "height": height}) as context:
             page = context.new_page()
-            page.set_default_timeout(15000)
             page.on("pageerror", lambda exc: errors.append(type(exc).__name__))
-            response = page.goto(url, wait_until="domcontentloaded")
+            phase = "navigation"
+            response = page.goto(url, wait_until="domcontentloaded", timeout=remaining_ms())
             view["http"] = response.status if response else None
             if response is None or response.url != url or page.url != url:
-                return {**view, "reason_type": "UNEXPECTED_DASHBOARD_ORIGIN"}
+                return {**view, "phase": phase, "reason_type": "UNEXPECTED_DASHBOARD_ORIGIN"}
             if response.status != 200:
-                return {**view, "reason_type": "HTTP_NOT_200"}
+                return {**view, "phase": phase, "reason_type": "HTTP_NOT_200"}
 
             hero = page.locator(".hero")
-            hero.wait_for(state="visible")
-            page.wait_for_load_state("load")
-            # Give Gradio's initial render a short window to settle before measuring layout.
-            page.wait_for_timeout(600)
-            page.wait_for_function("() => document.fonts.status === 'loaded'")
+            heading = hero.get_by_role("heading", name="SZL WINK Observatory", exact=True)
+            notice = hero.get_by_text("SCIENTIFIC ADMISSION ON HOLD")
+            link = hero.get_by_role("link", name="Return to the interactive 3D observatory",
+                                    exact=True)
+            for phase, locator in (("banner", hero), ("heading", heading),
+                                   ("notice", notice), ("return_link", link)):
+                locator.wait_for(state="visible", timeout=remaining_ms())
+            phase = "fonts_and_layout"
+            page.wait_for_function(DASHBOARD_LAYOUT_READY, timeout=remaining_ms())
+            phase = "measurement"
             layout = hero.evaluate("""el => {
                 const style = getComputedStyle(el);
                 return {
@@ -102,17 +144,15 @@ def _dashboard_viewport(browser, root: str, width: int, height: int) -> dict:
                     padding: style.padding,
                     horizontal_overflow_px: document.documentElement.scrollWidth - innerWidth
                 };
-            }""")
-            link = hero.get_by_role("link", name="Return to the interactive 3D observatory",
-                                    exact=True)
+            }""", timeout=remaining_ms())
             view.update(layout)
             view.update(
                 css_verified=(layout["gradient"] is True and layout["radius"] == "16px"
                               and layout["padding"] == "25px"),
-                heading_visible=hero.get_by_role("heading", name="SZL WINK Observatory",
-                                                 exact=True).is_visible(),
-                notice_visible=hero.get_by_text("SCIENTIFIC ADMISSION ON HOLD").is_visible(),
-                return_link_verified=link.is_visible() and link.evaluate("a => a.href") == root,
+                heading_visible=heading.is_visible(),
+                notice_visible=notice.is_visible(),
+                return_link_verified=link.is_visible() and link.evaluate(
+                    "a => a.href", timeout=remaining_ms()) == root,
                 js_error_count=len(errors),
                 url=page.url if page.url == url else None,
                 response_url=response.url,
@@ -121,9 +161,12 @@ def _dashboard_viewport(browser, root: str, width: int, height: int) -> dict:
                                 and view["heading_visible"] and view["notice_visible"]
                                 and view["return_link_verified"] and not errors
                                 and layout["horizontal_overflow_px"] == 0)
+            if not view["verified"]:
+                view["phase"] = "validation"
+            phase = "context_close"
     except Exception as exc:
         # Retain the root viewer and other viewport evidence on browser failures.
-        return {**view, "verified": False, "reason_type": type(exc).__name__[:80]}
+        return {**view, "verified": False, "phase": phase, "reason_type": type(exc).__name__[:80]}
     return view
 
 
@@ -282,6 +325,8 @@ def observe(target: str) -> dict:
                 "lab_instrument_connected": False,
             }
             if target in DASHBOARD_TARGETS:
+                # Free the active WebGL renderer before booting Gradio on CPU runners.
+                page.close()
                 result.update(_dashboard(browser, target))
             return result
         finally:

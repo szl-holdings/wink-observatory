@@ -64,6 +64,39 @@ class DashboardBrowserTests(unittest.TestCase):
         self.assertEqual(failed["reason_type"], "TimeoutError")
         self.assertNotIn("private diagnostic", str(failed))
 
+    def test_slow_banner_uses_one_deadline_without_waiting_for_page_load(self):
+        with patch.object(smoke, "monotonic", side_effect=range(20)):
+            self.assertTrue(self.view()["verified"])
+        self.page.wait_for_load_state.assert_not_called()
+        self.page.wait_for_timeout.assert_not_called()
+        self.hero.wait_for.assert_called_once_with(state="visible", timeout=43000)
+        self.page.wait_for_function.assert_called_once_with(
+            smoke.DASHBOARD_LAYOUT_READY, timeout=39000)
+        self.assertLess(self.hero.evaluate.call_args.kwargs["timeout"], 39000)
+
+    def test_deadline_exhaustion_never_passes_zero_timeout_to_playwright(self):
+        with patch.object(smoke, "monotonic", side_effect=[0, 1, 45]):
+            failed = self.view()
+        self.assertFalse(failed["verified"])
+        self.assertEqual(failed["phase"], "banner")
+        self.assertEqual(failed["reason_type"], "TimeoutError")
+        self.hero.wait_for.assert_not_called()
+
+    def test_unavailable_page_and_layout_timeout_record_failure_phase(self):
+        self.page.goto.return_value.status = 503
+        failed = self.view()
+        self.assertFalse(failed["verified"])
+        self.assertEqual(failed["phase"], "navigation")
+        self.assertEqual(failed["http"], 503)
+        self.page.goto.return_value.status = 200
+        self.page.wait_for_function.side_effect = TimeoutError("private diagnostic")
+        failed = self.view()
+        self.assertFalse(failed["verified"])
+        self.assertEqual(failed["phase"], "fonts_and_layout")
+        self.assertEqual(failed["reason_type"], "TimeoutError")
+        self.assertNotIn("private diagnostic", str(failed))
+        self.hero.evaluate.assert_not_called()
+
     def test_cli_requires_both_results_only_for_python_targets(self):
         root = {"actual_browser_render_verified": True}
         for target in ("local", "public", "container", "docker"):
