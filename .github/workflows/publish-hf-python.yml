@@ -241,8 +241,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          child="$(jq -er '.new_hf_revision' "$RUNNER_TEMP/wink-published.json")"
+          [[ "$child" =~ ^[0-9a-f]{40}$ ]]
           for attempt in $(seq 1 12); do
             if python -I -B scripts/wink_release_probe.py \
+              --expected-main "$GITHUB_SHA" --expected-hub "$child" \
               --strict-transport --output "$RUNNER_TEMP/wink-post-deploy.json"; then
               echo "::notice::WINK HTTP and declared main-source transport witnessed. Independent module-byte, signature, science and owner authority are still HOLD."
               exit 0

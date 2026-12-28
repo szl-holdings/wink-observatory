@@ -32,6 +32,25 @@ def _load(name: str, fn: str):
     return run_path(str(ROOT / name), run_name="_public_monitor")[fn]
 
 
+def _dashboard_visible(browser: dict) -> bool:
+    url = DOCKER_URL + "dashboard/"
+    views = browser.get("dashboard_viewports")
+    if not (browser.get("dashboard_render_verified") is True
+            and browser.get("dashboard_url") == url and isinstance(views, dict)):
+        return False
+    for name, size in (("desktop", (1440, 900)), ("mobile", (390, 844))):
+        v = views.get(name)
+        if not (isinstance(v, dict) and (v.get("width"), v.get("height")) == size
+                and v.get("url") == v.get("response_url") == url and v.get("http") == 200
+                and all(v.get(k) is True for k in ("verified", "css_verified", "heading_visible",
+                                                   "notice_visible", "return_link_verified", "gradient"))
+                and v.get("radius") == "16px" and v.get("padding") == "25px"
+                and all(type(v.get(k)) is int and v[k] == 0
+                        for k in ("horizontal_overflow_px", "js_error_count"))):
+            return False
+    return True
+
+
 def classify(browser: Any, transport: Any) -> dict:
     """No remote calls; strict separation of observed browser boot vs admission."""
     if not isinstance(browser, dict):
@@ -69,6 +88,7 @@ def classify(browser: Any, transport: Any) -> dict:
                     browser.get("training_started") is False and
                     browser.get("independent_scientific_validation") is False)
 
+    dashboard = sdk == "docker" and _dashboard_visible(browser)
     reported_browser_state = browser.get("state")
     recognized_browser_states = {
         "SOURCE_AND_3D_CLIENT_BOOT_VERIFIED",
@@ -81,7 +101,7 @@ def classify(browser: Any, transport: Any) -> dict:
         docker_browser = (good_browser and browser.get("itemized_node_count_verified") is True
                           and type(browser.get("itemized_worm_nodes")) is int
                           and 1 <= browser["itemized_worm_nodes"] <= 256)
-        status = ("PUBLIC_DOCKER_CLIENT_BOOT_OBSERVED" if docker_http and docker_browser
+        status = ("PUBLIC_DOCKER_CLIENT_BOOT_OBSERVED" if docker_http and docker_browser and dashboard
                   else "PUBLIC_DOCKER_CLIENT_BOOT_HOLD")
     elif not static_http:
         status = "STATIC_HTTP_UNAVAILABLE"
@@ -113,6 +133,10 @@ def classify(browser: Any, transport: Any) -> dict:
         "public_itemized_node_count_verified": browser.get("itemized_node_count_verified") is True,
         "public_itemized_node_count_state": browser.get("itemized_node_count_state", "UNAVAILABLE"),
         "browser_js_exceptions": browser.get("js_exceptions"),
+        "root_viewer_render_verified": bool(good_browser),
+        "dashboard_render_verified": dashboard if sdk == "docker" else None,
+        "dashboard_observation": ("PASS" if dashboard else "HOLD") if sdk == "docker" else "NOT_APPLICABLE",
+        "running_revision_matches_hub": transport.get("running_revision_matches_hub") is True,
         "public_client_boot_verified": status in {"PUBLIC_STATIC_CLIENT_BOOT_OBSERVED", "PUBLIC_DOCKER_CLIENT_BOOT_OBSERVED"},
         "deployment_observation": status,
         "source_byte_parity_independently_verified": False,

@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import copy
+from datetime import datetime, timezone
+from hashlib import sha256
 import json
 import unittest
 
@@ -18,7 +20,10 @@ class IndependentReleaseProbeTests(unittest.TestCase):
              science=True, gone=()):
         gh = {"ref": "refs/heads/main", "object": {"sha": self.GIT, "type": "commit"}}
         hf = {"id": w.SPACE, "private": False, "sha": space_sha or self.SPACE,
-              "cardData": {"sdk": sdk}, "runtime": {"stage": stage}}
+              "cardData": {"sdk": sdk}, "runtime": {"stage": stage, "sha": space_sha or self.SPACE}}
+        timestamp = datetime.now(timezone.utc).isoformat()
+        shared = {"dataset_revision": self.OTHER, "readback_at": timestamp,
+                  "source_state": "RECENT_READBACK_CACHE", "producer_telemetry_state": producer}
         results = {
             w.STATIC_URL + "/index.html": w.Readback(200, sha256="1" * 64),
             w.STATIC_URL + "/style.css": w.Readback(200, sha256="2" * 64),
@@ -26,22 +31,89 @@ class IndependentReleaseProbeTests(unittest.TestCase):
             w.SPACE_URL: w.Readback(200, hf),
             w.APP_URL + "/": w.Readback(root),
             w.APP_URL + "/healthz": w.Readback(200, {"process": "SERVING"}),
-            w.APP_URL + "/readyz": w.Readback(ready, {"scientific_ready": False}),
+            w.APP_URL + "/readyz": w.Readback(ready, {**shared, "public_dataset": "READABLE", "scientific_ready": False}),
             w.APP_URL + "/api/v1/build-info": w.Readback(
-                200, {"declared_source_revision": build_sha or self.GIT,
+                200, {"github_repo": w.REPO, "source_authority": "PUBLISHER_DECLARATION_ONLY",
+                      "declared_source_revision": build_sha or self.GIT,
                       "independent_runtime_verified": False}),
             w.APP_URL + "/api/v1/observatory": w.Readback(
-                200, {"producer_telemetry_state": producer, "source_state": "PUBLIC_DATASET_READBACK"}),
+                200, {**shared, "dataset_id": "SZLHOLDINGS/wink-observatory-data",
+                      "source_snapshot_at": timestamp, "source_state": "PUBLIC_DATASET_READBACK"}),
             w.APP_URL + "/api/v1/acceptance-audit": w.Readback(
                 200, {"overall_admission": "HOLD", "independent_evaluation_verified": False}
                 if science else {"overall_admission": "PASS"}),
         }
+        for path, filename in w.ASSETS.items():
+            digest = sha256((w.ROOT / "frontend" / filename).read_bytes()).hexdigest()
+            results[w.APP_URL + path] = w.Readback(root if path == "/" else 200, sha256=digest)
+        results[w.APP_URL + "/dashboard/"] = w.Readback(200)
+        for path in w.CONFIGS:
+            results[w.APP_URL + path] = w.Readback(200, {"css": w._dashboard_css()})
         for url in gone:
             results[url] = w.Readback(404)
         def lookup(url):
             self.assertIn(url, w.FIXED)
             return copy.deepcopy(results[url])
         return lookup
+
+    def test_release_requires_both_correct_pins_and_running_child(self):
+        pins = dict(expected_main=self.GIT, expected_hub=self.SPACE)
+        ok = w.observe(self.fake(), **pins)
+        self.assertEqual(ok["deployment_state"], "HTTP_REACHABLE_UNADMITTED")
+        self.assertEqual(ok["telemetry_readiness"], "CURRENT_PRODUCER")
+        for change in ({"expected_main": self.OTHER}, {"expected_hub": self.OTHER},
+                       {"expected_hub": None}):
+            with self.subTest(change=change):
+                self.assertEqual(w.observe(self.fake(), **{**pins, **change})["deployment_state"], "HOLD")
+        for field in ("sha", "runtime"):
+            for value in (None, "wrong", self.OTHER):
+                with self.subTest(field=field, value=value):
+                    lookup = self.fake()
+
+                    def moved(url):
+                        obs = lookup(url)
+                        if url == w.SPACE_URL:
+                            if field == "sha":
+                                obs.payload["sha"] = value
+                            else:
+                                obs.payload["runtime"]["sha"] = value
+                        return obs
+
+                    self.assertEqual(w.observe(moved)["deployment_state"], "HOLD")
+
+    def test_error_page_or_missing_css_cannot_pass_on_http_200(self):
+        lookup = self.fake()
+        for path in (*w.ASSETS, *w.CONFIGS, "/healthz"):
+            with self.subTest(route=path):
+                def wrong(url):
+                    if url == w.APP_URL + path:
+                        return w.Readback(200, {"css": ""}, sha256="f" * 64)
+                    return lookup(url)
+                self.assertEqual(w.observe(wrong)["deployment_state"], "HOLD")
+        self.assertEqual(w.observe(self.fake(gone=(w.APP_URL + "/dashboard/",)))["deployment_state"], "HOLD")
+
+    def test_round_trip_readback_requires_one_fresh_revision_and_timestamp(self):
+        lookup = self.fake()
+        for path, field, value in (
+            ("/readyz", "readback_at", None), ("/readyz", "dataset_revision", self.SPACE),
+            ("/readyz", "source_state", "STALE_LAST_SUCCESS"),
+            ("/readyz", "public_dataset", "UNAVAILABLE"),
+            ("/readyz", "producer_telemetry_state", "STALE"),
+            ("/api/v1/observatory", "source_snapshot_at", "2001-01-01T00:00:00Z"),
+            ("/api/v1/observatory", "source_snapshot_at", "2099-01-01T00:00:00Z"),
+            ("/api/v1/observatory", "source_snapshot_at", "invalid"),
+            ("/api/v1/observatory", "dataset_id", "other"),
+        ):
+            with self.subTest(field=field, value=value):
+                def mixed(url):
+                    result = lookup(url)
+                    if url == w.APP_URL + path:
+                        result.payload[field] = value
+                    return result
+                report = w.observe(mixed)
+                self.assertEqual(report["telemetry_readiness"], "STALE_OR_UNAVAILABLE")
+                self.assertIsNone(report["matched_dataset_revision"])
+                self.assertIn("DATASET_READBACK_NOT_CONFIRMED", report["blockers"])
 
     def test_actual_successful_transport_still_not_production_admission(self):
         result = w.observe(self.fake())

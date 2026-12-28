@@ -28,6 +28,8 @@ class ReleaseTopologyTests(unittest.TestCase):
         self.assertIn("python -I -B scripts/publish_hf_python.py", workflow)
         self.assertIn("python -I -B scripts/wink_release_probe.py", workflow)
         self.assertIn("--strict-transport", workflow)
+        self.assertIn('--expected-main "$GITHUB_SHA" --expected-hub "$child"', workflow)
+        self.assertIn("child=\"$(jq -er '.new_hf_revision'", workflow)
 
     def test_before_publisher_has_complete_immutable_static_rollback_archive(self):
         workflow = OWNER.read_text(encoding="utf-8")
