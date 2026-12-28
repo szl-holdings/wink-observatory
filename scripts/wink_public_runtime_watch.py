@@ -32,23 +32,57 @@ def _load(name: str, fn: str):
     return run_path(str(ROOT / name), run_name="_public_monitor")[fn]
 
 
-def _dashboard_visible(browser: dict) -> bool:
+_VIEWPORTS = {"desktop": (1440, 900), "mobile": (390, 844)}
+_DASHBOARD_PHASES = {
+    "context", "navigation", "banner", "heading", "notice", "return_link",
+    "fonts_and_layout", "measurement", "validation", "context_close",
+}
+
+
+def _bounded_int(value: Any, low: int, high: int) -> int | None:
+    return value if type(value) is int and low <= value <= high else None
+
+
+def _viewport_report(view: Any, size: tuple[int, int]) -> dict:
+    """Export only fixed labels and bounded measurements, never browser payloads."""
+    v = view if isinstance(view, dict) else {}
     url = DOCKER_URL + "dashboard/"
+    http = _bounded_int(v.get("http"), 100, 599)
+    overflow = _bounded_int(v.get("horizontal_overflow_px"), 0, 65535)
+    errors = _bounded_int(v.get("js_error_count"), 0, 65535)
+    css = v.get("css_verified")
+    if type(css) is not bool:
+        css = None
+    elif css:
+        css = (v.get("gradient") is True and v.get("radius") == "16px"
+               and v.get("padding") == "25px")
+    verified = (
+        (v.get("width"), v.get("height")) == size
+        and v.get("url") == v.get("response_url") == url and http == 200
+        and all(v.get(k) is True for k in ("verified", "heading_visible", "notice_visible",
+                                           "return_link_verified"))
+        and css is True and overflow == 0 and errors == 0
+    )
+    phase = v.get("phase")
+    if verified:
+        phase = "complete"
+    elif type(phase) is not str or phase not in _DASHBOARD_PHASES:
+        phase = "unknown" if v else "unavailable"
+    return {
+        "verified": verified,
+        "phase": phase,
+        "http": http,
+        "css_verified": css,
+        "horizontal_overflow_px": overflow,
+        "js_error_count": errors,
+    }
+
+
+def _dashboard_report(browser: dict) -> dict:
     views = browser.get("dashboard_viewports")
-    if not (browser.get("dashboard_render_verified") is True
-            and browser.get("dashboard_url") == url and isinstance(views, dict)):
-        return False
-    for name, size in (("desktop", (1440, 900)), ("mobile", (390, 844))):
-        v = views.get(name)
-        if not (isinstance(v, dict) and (v.get("width"), v.get("height")) == size
-                and v.get("url") == v.get("response_url") == url and v.get("http") == 200
-                and all(v.get(k) is True for k in ("verified", "css_verified", "heading_visible",
-                                                   "notice_visible", "return_link_verified", "gradient"))
-                and v.get("radius") == "16px" and v.get("padding") == "25px"
-                and all(type(v.get(k)) is int and v[k] == 0
-                        for k in ("horizontal_overflow_px", "js_error_count"))):
-            return False
-    return True
+    if not isinstance(views, dict):
+        views = {}
+    return {name: _viewport_report(views.get(name), size) for name, size in _VIEWPORTS.items()}
 
 
 def classify(browser: Any, transport: Any) -> dict:
@@ -88,7 +122,10 @@ def classify(browser: Any, transport: Any) -> dict:
                     browser.get("training_started") is False and
                     browser.get("independent_scientific_validation") is False)
 
-    dashboard = sdk == "docker" and _dashboard_visible(browser)
+    viewports = _dashboard_report(browser) if sdk == "docker" else None
+    dashboard = (viewports is not None and browser.get("dashboard_render_verified") is True
+                 and browser.get("dashboard_url") == DOCKER_URL + "dashboard/"
+                 and all(view["verified"] for view in viewports.values()))
     reported_browser_state = browser.get("state")
     recognized_browser_states = {
         "SOURCE_AND_3D_CLIENT_BOOT_VERIFIED",
@@ -135,6 +172,7 @@ def classify(browser: Any, transport: Any) -> dict:
         "browser_js_exceptions": browser.get("js_exceptions"),
         "root_viewer_render_verified": bool(good_browser),
         "dashboard_render_verified": dashboard if sdk == "docker" else None,
+        "dashboard_viewports": viewports,
         "dashboard_observation": ("PASS" if dashboard else "HOLD") if sdk == "docker" else "NOT_APPLICABLE",
         "running_revision_matches_hub": transport.get("running_revision_matches_hub") is True,
         "public_client_boot_verified": status in {"PUBLIC_STATIC_CLIENT_BOOT_OBSERVED", "PUBLIC_DOCKER_CLIENT_BOOT_OBSERVED"},

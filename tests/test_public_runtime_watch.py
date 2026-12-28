@@ -159,11 +159,70 @@ class PublicRuntimeMonitorTests(unittest.TestCase):
                 self.assertTrue(observed["root_viewer_render_verified"])
                 self.assertFalse(observed["dashboard_render_verified"])
                 self.assertFalse(observed["public_client_boot_verified"])
+                reports = observed["dashboard_viewports"]
+                self.assertFalse(reports["mobile"]["verified"])
+                self.assertEqual(reports["desktop"]["phase"], "complete")
         self.assertEqual(w.classify(data, net)["deployment_observation"],
                          "PUBLIC_DOCKER_CLIENT_BOOT_OBSERVED")
         self.assertFalse(w.classify(data, {**net, "docker_root_http_200": False})["public_client_boot_verified"])
         self.assertFalse(w.classify({**data, "itemized_worm_nodes": None}, net)["public_client_boot_verified"])
         self.assertEqual(w.classify(data, net)["release_admission"], "HOLD")
+
+    def test_dashboard_desktop_and_mobile_failures_reach_artifact_and_log(self):
+        data = {**browser(True), "url": w.DOCKER_URL,
+                "itemized_worm_nodes": 7, "itemized_node_count_verified": True,
+                "dashboard_render_verified": False, "dashboard_viewports": {
+                    "desktop": {"phase": "navigation", "http": 503, "verified": False},
+                    "mobile": {"phase": "validation", "http": 200, "verified": False,
+                               "css_verified": False, "horizontal_overflow_px": 13,
+                               "js_error_count": 1},
+                }}
+        net = {**transport(sdk="docker"), "docker_root_http_200": True}
+        loader = mock.Mock(side_effect=[lambda: net, lambda target: data])
+        with tempfile.TemporaryDirectory() as folder:
+            dest = Path(folder) / "witness.json"
+            with mock.patch.object(w, "_load", loader), \
+                 mock.patch("sys.argv", ["watch", "--output", str(dest)]), \
+                 mock.patch("builtins.print") as output:
+                self.assertEqual(w.main(), 0)
+            record = json.loads(dest.read_text())
+            self.assertEqual(record, json.loads(output.call_args.args[0]))
+        self.assertEqual(record["dashboard_viewports"], {
+            "desktop": {"phase": "navigation", "http": 503, "verified": False,
+                        "css_verified": None, "horizontal_overflow_px": None,
+                        "js_error_count": None},
+            "mobile": {"phase": "validation", "http": 200, "verified": False,
+                       "css_verified": False, "horizontal_overflow_px": 13,
+                       "js_error_count": 1},
+        })
+        self.assertTrue(record["root_viewer_render_verified"])
+        self.assertFalse(record["public_client_boot_verified"])
+        self.assertEqual(record["release_admission"], "HOLD")
+
+    def test_dashboard_diagnostics_never_echo_raw_or_malformed_values(self):
+        private = "REDACTION_CANARY"
+        unsafe = dict(url="https://example.invalid/" + private, response_url=private,
+                      reason_type=private, html="<p>" + private + "</p>", telemetry=private,
+                      phase=private, http=600, verified=True, css_verified=private,
+                      horizontal_overflow_px=True, js_error_count=10**20)
+        net = transport(sdk="docker")
+        for patch in ({}, {"phase": [private], "http": 200.0,
+                           "horizontal_overflow_px": -1, "js_error_count": False}):
+            with self.subTest(patch=patch):
+                views = {"desktop": {**unsafe, **patch}, "mobile": None, private: unsafe}
+                record = w.classify({"dashboard_viewports": views}, net)
+                self.assertNotIn(private, json.dumps(record))
+                reports = record["dashboard_viewports"]
+                self.assertEqual(set(reports), {"desktop", "mobile"})
+                self.assertEqual(reports["desktop"], {
+                    "phase": "unknown", "http": None, "verified": False,
+                    "css_verified": None, "horizontal_overflow_px": None,
+                    "js_error_count": None,
+                })
+                self.assertEqual(reports["mobile"]["phase"], "unavailable")
+                self.assertFalse(record["dashboard_render_verified"])
+        self.assertIsNone(w.classify(browser(True), transport())["dashboard_viewports"])
+        self.assertIsNone(w.classify({}, {})["dashboard_viewports"])
 
     def test_wrong_browser_origin_or_self_reported_release_pass_is_denied(self):
         for field,value in (("url", "https://evil.example/"),
