@@ -127,15 +127,31 @@ class Availability(unittest.TestCase):
 
 
 class DashboardRoutes(unittest.TestCase):
-    setUp = Availability.setUp
     tearDown = Availability.tearDown
     wait_worker = Availability.wait_worker
     source = Availability.source
-    def test_concurrent_cold_routes_and_stale_503(self):
+
+    def setUp(self):
         # Actual FastAPI routes, full app with Gradio in dependency-locked CI.
         if not all(name in sys.modules or importlib.util.find_spec(name) is not None
                    for name in ("fastapi", "gradio")):
             self.skipTest("full ASGI dependencies absent; python-service CI runs this test")
+        Availability.setUp(self)
+
+    def test_mounted_and_legacy_dashboard_keep_custom_styles(self):
+        from fastapi.testclient import TestClient
+        from backend.api import app
+        from backend.ui import CSS
+
+        self.assertIn(".hero", CSS)
+        with TestClient(app) as client:
+            for path in ("/dashboard/config", "/config"):
+                with self.subTest(path=path):
+                    response = client.get(path, follow_redirects=False)
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(response.json()["css"].strip(), CSS.strip())
+
+    def test_concurrent_cold_routes_and_stale_503(self):
         from fastapi.testclient import TestClient
         api = importlib.import_module("backend.api")
         with patch.object(live, "get_json", side_effect=self.source(delay=.02)) as getter:

@@ -15,7 +15,7 @@ from backend.admission import compute_status, training_decision
 from backend.live_sources import status as public_space_status
 from backend.ena_catalog import sample as ena_sample
 from backend.falsifiability import public_audit
-from backend.ui import build_ui
+from backend.ui import CSS, build_ui
 
 api=FastAPI(title="WINK Observatory",version="1.0.0",
             description="Source-revision-pinned public evidence, not wet-lab instrumentation.")
@@ -113,7 +113,7 @@ def viewer_script():
 
 
 api.mount("/vendor", StaticFiles(directory=FRONTEND / "vendor"), name="viewer_assets")
-app = gr.mount_gradio_app(api, build_ui(), path="/dashboard")
+app = gr.mount_gradio_app(api, build_ui(), path="/dashboard", css=CSS)
 # Old clients still request /config, /assets and /gradio_api. Expose the same
 # application as the last route, after the viewer and read-only FastAPI routes.
 dashboard = next(r for r in app.routes if isinstance(r, Mount) and r.path == "/dashboard")
