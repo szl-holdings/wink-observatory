@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Manual real-Chromium WINK static 3D boot witness (never deployment authority).
+"""Real Chromium WINK viewer and Docker dashboard witness (never deployment authority).
 
 Tests actual JavaScript execution, public pinned-data readback, populated
 panels, WebGL canvas and navigation—not merely an HTTP 200. No tokens,
@@ -65,6 +65,74 @@ GL_DRAW_WITNESS = """(() => {
     }
   }
 })();"""
+
+
+DASHBOARD_TARGETS = {"container", "docker"}
+DASHBOARD_VIEWPORTS = {"desktop": (1440, 900), "mobile": (390, 844)}
+
+
+def _dashboard_viewport(browser, root: str, width: int, height: int) -> dict:
+    """Inspect the mounted Gradio banner in a fresh browser context."""
+    url = root + "dashboard/"
+    view = {"width": width, "height": height, "verified": False}
+    errors = []
+    try:
+        with browser.new_context(viewport={"width": width, "height": height}) as context:
+            page = context.new_page()
+            page.set_default_timeout(15000)
+            page.on("pageerror", lambda exc: errors.append(type(exc).__name__))
+            response = page.goto(url, wait_until="domcontentloaded")
+            view["http"] = response.status if response else None
+            if response is None or response.url != url or page.url != url:
+                return {**view, "reason_type": "UNEXPECTED_DASHBOARD_ORIGIN"}
+            if response.status != 200:
+                return {**view, "reason_type": "HTTP_NOT_200"}
+
+            hero = page.locator(".hero")
+            hero.wait_for(state="visible")
+            page.wait_for_load_state("load")
+            # Give Gradio's initial render a short window to settle before measuring layout.
+            page.wait_for_timeout(600)
+            page.wait_for_function("() => document.fonts.status === 'loaded'")
+            layout = hero.evaluate("""el => {
+                const style = getComputedStyle(el);
+                return {
+                    gradient: style.backgroundImage.includes("linear-gradient("),
+                    radius: style.borderRadius,
+                    padding: style.padding,
+                    horizontal_overflow_px: document.documentElement.scrollWidth - innerWidth
+                };
+            }""")
+            link = hero.get_by_role("link", name="Return to the interactive 3D observatory",
+                                    exact=True)
+            view.update(layout)
+            view.update(
+                css_verified=(layout["gradient"] is True and layout["radius"] == "16px"
+                              and layout["padding"] == "25px"),
+                heading_visible=hero.get_by_role("heading", name="SZL WINK Observatory",
+                                                 exact=True).is_visible(),
+                notice_visible=hero.get_by_text("SCIENTIFIC ADMISSION ON HOLD").is_visible(),
+                return_link_verified=link.is_visible() and link.evaluate("a => a.href") == root,
+                js_error_count=len(errors),
+                url=page.url if page.url == url else None,
+                response_url=response.url,
+            )
+            view["verified"] = (view["url"] == url and view["css_verified"]
+                                and view["heading_visible"] and view["notice_visible"]
+                                and view["return_link_verified"] and not errors
+                                and layout["horizontal_overflow_px"] == 0)
+    except Exception as exc:
+        # Retain the root viewer and other viewport evidence on browser failures.
+        return {**view, "verified": False, "reason_type": type(exc).__name__[:80]}
+    return view
+
+
+def _dashboard(browser, target: str) -> dict:
+    root = TARGETS[target]
+    views = {name: _dashboard_viewport(browser, root, *size)
+             for name, size in DASHBOARD_VIEWPORTS.items()}
+    return {"dashboard_url": root + "dashboard/", "dashboard_viewports": views,
+            "dashboard_render_verified": all(v["verified"] is True for v in views.values())}
 
 
 def observe(target: str) -> dict:
@@ -176,7 +244,7 @@ def observe(target: str) -> dict:
                         len(before_png) > 15000 and len(after_png) > 15000 and
                         sha256(before_png).digest() != sha256(after_png).digest() and
                         len(errors) == 0)
-            return {
+            result = {
                 "schema": "wink.browser-smoke/v1",
                 "url": page.url,
                 "requested_url": url,
@@ -213,6 +281,9 @@ def observe(target: str) -> dict:
                 "provider_writes": False,
                 "lab_instrument_connected": False,
             }
+            if target in DASHBOARD_TARGETS:
+                result.update(_dashboard(browser, target))
+            return result
         finally:
             browser.close()
 
@@ -229,7 +300,9 @@ def main() -> int:
                   "actual_browser_render_verified": False,
                   "independent_scientific_validation": False}
     print(json.dumps(result, sort_keys=True, ensure_ascii=True))
-    return 0 if result["actual_browser_render_verified"] else 2
+    dashboard_ok = (args.target not in DASHBOARD_TARGETS
+                    or result.get("dashboard_render_verified") is True)
+    return 0 if result["actual_browser_render_verified"] and dashboard_ok else 2
 
 
 if __name__ == "__main__":

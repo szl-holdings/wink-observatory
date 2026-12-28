@@ -144,6 +144,21 @@ class PublicRuntimeMonitorTests(unittest.TestCase):
         data = {**browser(True), "url": w.DOCKER_URL,
                 "itemized_worm_nodes": 7, "itemized_node_count_verified": True}
         net = {**transport(sdk="docker", reachable=False), "docker_root_http_200": True}
+        self.assertFalse(w.classify(data, net)["public_client_boot_verified"])
+        url = w.DOCKER_URL + "dashboard/"
+        view = dict(verified=True, css_verified=True, heading_visible=True, notice_visible=True,
+                    return_link_verified=True, gradient=True, radius="16px", padding="25px",
+                    horizontal_overflow_px=0, js_error_count=0, url=url, response_url=url, http=200)
+        views = {"desktop": dict(view, width=1440, height=900), "mobile": dict(view, width=390, height=844)}
+        data.update(dashboard_url=url, dashboard_render_verified=True, dashboard_viewports=views)
+        for patch in ({"url": w.STATIC_URL}, {"padding": "0px"}, {"js_error_count": 1},
+                      {"radius": "0px"}, {"notice_visible": False}, {"horizontal_overflow_px": 5}):
+            with self.subTest(patch=patch):
+                bad_views = {**views, "mobile": {**views["mobile"], **patch}}
+                observed = w.classify({**data, "dashboard_viewports": bad_views}, net)
+                self.assertTrue(observed["root_viewer_render_verified"])
+                self.assertFalse(observed["dashboard_render_verified"])
+                self.assertFalse(observed["public_client_boot_verified"])
         self.assertEqual(w.classify(data, net)["deployment_observation"],
                          "PUBLIC_DOCKER_CLIENT_BOOT_OBSERVED")
         self.assertFalse(w.classify(data, {**net, "docker_root_http_200": False})["public_client_boot_verified"])
