@@ -20,6 +20,10 @@ def transport(sdk="static", reachable=True):
         "github_main_sha": MAIN,
         "hf_space_revision": HF,
         "hf_sdk": sdk,
+        "hf_running_revision": HF,
+        "running_revision_matches_hub": True,
+        "hf_provider_runtime_stage": "RUNNING",
+        "declared_runtime_source_sha": MAIN,
         "static_http_get_statuses": {
             "/index.html": "200" if reachable else "404",
             "/style.css": "200" if reachable else "404",
@@ -51,6 +55,50 @@ def browser(verified=False):
 
 
 class PublicRuntimeMonitorTests(unittest.TestCase):
+    def test_observation_requires_consistent_revisions_around_chromium(self):
+        def run(before, after):
+            reads = mock.Mock(side_effect=[before, after])
+
+            def render(target):
+                self.assertEqual(reads.call_count, 1)
+                return browser(True)
+
+            with mock.patch.object(w, "_load", side_effect=[reads, render]):
+                result = w.observe()
+            self.assertEqual(reads.call_count, 2)
+            return result
+
+        first = transport()
+        stable = run(first, dict(first))
+        self.assertTrue(stable["public_client_boot_verified"])
+        self.assertEqual(stable["browser_revision_check"], "SAME_REVISIONS_BEFORE_AND_AFTER")
+        for after in ({**first, "github_main_sha": "c" * 40},
+                      {**first, "hf_space_revision": "d" * 40},
+                      transport("docker"), {}, None, OSError("private diagnostic")):
+            with self.subTest(after=after):
+                result = run(first, after)
+                self.assertFalse(result["public_client_boot_verified"])
+                self.assertFalse(result["root_viewer_render_verified"])
+                self.assertEqual(result["deployment_observation"], "INCOMPLETE_PUBLIC_OBSERVATION")
+                self.assertEqual(result["release_admission"], "HOLD")
+                self.assertNotIn("private diagnostic", json.dumps(result))
+
+    def test_docker_runtime_must_be_identifiable_and_stable(self):
+        # Stable old code can be observed without authorizing a release.
+        a = {**transport("docker"), "declared_runtime_source_sha": "d" * 40}
+        self.assertEqual(w._revision_state(a, dict(a)), "SAME_REVISIONS_BEFORE_AND_AFTER")
+        for patch in ({"declared_runtime_source_sha": MAIN},
+                      {"hf_running_revision": "f" * 40},
+                      {"hf_provider_runtime_stage": "BUILDING"},
+                      {"running_revision_matches_hub": False},
+                      {"hf_running_revision": None},
+                      {"declared_runtime_source_sha": ""}):
+            with self.subTest(patch=patch):
+                self.assertNotEqual(w._revision_state(a, {**a, **patch}), "SAME_REVISIONS_BEFORE_AND_AFTER")
+                self.assertNotEqual(w._revision_state({**a, **patch}, a), "SAME_REVISIONS_BEFORE_AND_AFTER")
+        different = {**a, "hf_running_revision": "e" * 40}
+        self.assertEqual(w._revision_state(different, different), "NOT_RUNNING_AT_HUB_REVISION")
+
     def test_redirected_browser_reports_observed_origin_not_requested_origin(self):
         # Exercise the actual browser adapter, not a prebuilt evidence dict.
         # No browser installation, network, or page JavaScript is needed.

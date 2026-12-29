@@ -189,10 +189,39 @@ def classify(browser: Any, transport: Any) -> dict:
     }
 
 
+def _revision_state(before: dict, after: dict) -> str:
+    """Compare observations at both ends of Chromium, never infer continuous uptime."""
+    if not isinstance(after, dict):
+        return "UNAVAILABLE"
+    sdk = before.get("hf_sdk")
+    if sdk not in ("static", "docker") or after.get("hf_sdk") not in ("static", "docker"):
+        return "UNAVAILABLE"
+    if sdk != after.get("hf_sdk"):
+        return "CHANGED"
+    fields = ["github_main_sha", "hf_space_revision"]
+    if sdk == "docker":
+        fields.extend(("hf_running_revision", "declared_runtime_source_sha"))
+    for field in fields:
+        values = (before.get(field), after.get(field))
+        if not all(isinstance(v, str) and re.fullmatch(r"[0-9a-f]{40}", v) for v in values):
+            return "UNAVAILABLE"
+        if values[0] != values[1]:
+            return "CHANGED"
+    if sdk == "docker" and any(
+        snapshot["hf_running_revision"] != snapshot["hf_space_revision"]
+        or snapshot.get("running_revision_matches_hub") is not True
+        or snapshot.get("hf_provider_runtime_stage") != "RUNNING"
+        for snapshot in (before, after)
+    ):
+        return "NOT_RUNNING_AT_HUB_REVISION"
+    return "SAME_REVISIONS_BEFORE_AND_AFTER"
+
+
 def observe() -> dict:
     # Each target is fixed in source. The order avoids claiming a working
     # frontend based on HTTP metadata alone.
-    transport = _load("wink_release_probe.py", "observe")()
+    read_transport = _load("wink_release_probe.py", "observe")
+    transport = read_transport()
     try:
         target = "docker" if transport.get("hf_sdk") == "docker" else "public"
         browser = _load("wink_browser_smoke.py", "observe")(target)
@@ -202,7 +231,28 @@ def observe() -> dict:
         # diagnostic rather than losing the entire receipt on browser failure.
         browser = {"state": "BROWSER_UNAVAILABLE",
                    "reason_type": type(exc).__name__[:80]}
-    return classify(browser, transport)
+    record = classify(browser, transport)
+    try:
+        state = _revision_state(transport, read_transport())
+    except (OSError, ValueError, RuntimeError, TimeoutError):
+        state = "UNAVAILABLE"
+    record["browser_revision_check"] = state
+    if state != "SAME_REVISIONS_BEFORE_AND_AFTER":
+        # A viewport may have rendered without being attributable to this release.
+        # Retain bounded diagnostics, discard positive release-specific conclusions.
+        record.update(
+            deployment_observation="INCOMPLETE_PUBLIC_OBSERVATION",
+            public_client_boot_verified=False,
+            public_itemized_node_count_verified=False,
+            public_itemized_node_count=None,
+            public_itemized_node_count_state="UNAVAILABLE",
+            root_viewer_render_verified=False,
+            dashboard_render_verified=False if record["hf_sdk"] == "docker" else None,
+            dashboard_observation="HOLD" if record["hf_sdk"] == "docker" else "NOT_APPLICABLE",
+        )
+        for view in (record.get("dashboard_viewports") or {}).values():
+            view["verified"] = False
+    return record
 
 
 def main() -> int:
