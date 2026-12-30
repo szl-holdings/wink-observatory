@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import copy
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 import json
 import unittest
@@ -55,6 +55,25 @@ class IndependentReleaseProbeTests(unittest.TestCase):
             self.assertIn(url, w.FIXED)
             return copy.deepcopy(results[url])
         return lookup
+
+    def test_snapshot_readback_boundaries(self):
+        now = datetime(2026, 12, 30, tzinfo=timezone.utc)
+        lookup = self.fake()
+        ready = lookup(w.APP_URL + "/readyz").payload
+        ev = lookup(w.APP_URL + "/api/v1/observatory").payload
+        for capture_us, read_us, valid in (
+            (900_000_000, 60_000_000, True),
+            (900_000_001, 60_000_000, False),
+            (900_000_000, 60_000_001, False),
+            (1_000_000, 1_000_000, True),
+            (999_999, 1_000_000, False),
+            (0, -1, False),
+        ):
+            with self.subTest(capture_us=capture_us, read_us=read_us):
+                read = now - timedelta(microseconds=read_us)
+                ready["readback_at"] = ev["readback_at"] = read.isoformat()
+                ev["source_snapshot_at"] = (now - timedelta(microseconds=capture_us)).isoformat()
+                self.assertIs(w._current_snapshot(ready, ev, now), valid)
 
     def test_release_requires_both_correct_pins_and_running_child(self):
         pins = dict(expected_main=self.GIT, expected_hub=self.SPACE)
