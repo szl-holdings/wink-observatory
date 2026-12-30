@@ -144,7 +144,8 @@ def _current_snapshot(ready: dict, ev: dict, now: datetime) -> bool:
     try:
         read = datetime.fromisoformat(ev["readback_at"].replace("Z", "+00:00"))
         produced = datetime.fromisoformat(ev["source_snapshot_at"].replace("Z", "+00:00"))
-        return (0 <= (now - read).total_seconds() <= 60
+        return (produced <= read <= now
+                and 0 <= (now - read).total_seconds() <= 60
                 and 0 <= (now - produced).total_seconds() <= 900)
     except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
         return False
